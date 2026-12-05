@@ -1107,6 +1107,51 @@ export const rideshareWeeks = pgTable('rideshare_weeks', {
   userWeekUnique: unique('rideshare_weeks_user_week_unique').on(table.userId, table.platform, table.periodStart),
 }))
 
+// Logbook: one row per driving shift (ATO logbook method needs 12 continuous
+// weeks of business km). Business % = business km / total km driven.
+export const drivingLogs = pgTable('driving_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  vehicleId: uuid('vehicle_id').references(() => vehicles.id, { onDelete: 'set null' }),
+  logDate: date('log_date', { mode: 'string' }).notNull(),
+  startOdometer: integer('start_odometer').notNull(),
+  endOdometer: integer('end_odometer').notNull(),
+  businessKm: integer('business_km').notNull(), // usually end - start; less any personal detours
+  purpose: text('purpose').default('Rideshare driving (Uber)').notNull(),
+  notes: text('notes'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  userDateIdx: index('driving_logs_user_date_idx').on(table.userId, table.logDate),
+}))
+
+// Car costs other than fuel (insurance, rego, servicing, tolls, parking, loan).
+// Picked up from bank imports like fuel, or added by hand.
+export const vehicleCosts = pgTable('vehicle_costs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  vehicleId: uuid('vehicle_id').references(() => vehicles.id, { onDelete: 'set null' }),
+  transactionId: uuid('transaction_id').references(() => transactions.id, { onDelete: 'set null' }),
+  costDate: date('cost_date', { mode: 'string' }).notNull(),
+  kind: text('kind').notNull(), // 'insurance' | 'rego' | 'service' | 'tyres' | 'tolls' | 'parking' | 'carwash' | 'loan' | 'other'
+  description: text('description'),
+  amount: decimal('amount', { precision: 10, scale: 2 }).notNull(), // positive, GST inclusive
+  gst: decimal('gst', { precision: 10, scale: 2 }),
+  // Loan repayments: only the interest is a car cost (principal pays off the car)
+  interest: decimal('interest', { precision: 10, scale: 2 }),
+  receiptId: uuid('receipt_id').references(() => receipts.id, { onDelete: 'set null' }),
+  source: text('source').default('manual').notNull(), // 'manual' | 'bank'
+  status: text('status').default('active').notNull(), // 'active' | 'dismissed'
+  notes: text('notes'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  userDateIdx: index('vehicle_costs_user_date_idx').on(table.userId, table.costDate),
+  transactionUnique: unique('vehicle_costs_transaction_unique').on(table.transactionId),
+}))
+
 export type SelectVehicle = typeof vehicles.$inferSelect
 export type SelectFuelLog = typeof fuelLogs.$inferSelect
 export type SelectRideshareWeek = typeof rideshareWeeks.$inferSelect
+export type SelectDrivingLog = typeof drivingLogs.$inferSelect
+export type SelectVehicleCost = typeof vehicleCosts.$inferSelect

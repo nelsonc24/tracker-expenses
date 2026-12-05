@@ -99,6 +99,13 @@
       "when": 1796502575382,
       "tag": "0013_rideshare",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796503373551,
+      "tag": "0014_logbook_car_costs",
+      "breakpoints": true
     }
   ]
 }
