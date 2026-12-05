@@ -234,13 +234,26 @@ The app will help with this:
   - cards for income, fuel (Uber share), profit (with profit per trip) and GST to set aside
   - a month-by-month table: fares, Uber fee, income, fuel, profit, trips, GST estimate
 
+**Added on the same day** (migration `0014_logbook_car_costs`):
+- **Logbook:** one entry per shift, with start and end odometer and any personal km during the shift.
+  - Business-use % = Uber km ÷ total km. Total km comes from every odometer reading in the period, including the fuel log.
+  - Shows progress toward 12 continuous weeks, and has a "Use X%" button that writes the result to the car settings.
+  - Owner estimates about 90%; the logbook is what backs that up for the ATO.
+- **Other car costs from bank imports:**
+  - Covers insurance, rego/CTP, servicing, tyres, tolls (Linkt etc.), parking, car wash and the **Nissan Financial** repayments.
+  - Same rules as fuel: one entry per transaction, "not a car cost" dismissals stick, and costs can also be added by hand with a receipt.
+  - Loan repayments count only the **interest** the user enters (from the Nissan statement).
+- **Profit:** = income − (fuel + other car costs) × business-use %. The monthly table now has an "Other car" column, and the GST credits include car costs (none on rego and loans).
+- **Uber payouts matched to bank deposits:** same amount, from 1 day before to 4 days after the payout date, each deposit used once.
+  - Shows "x of y payouts found", and lists the missing ones so you know which bank file to import.
+- **Receipts read by AI** with the user's Gemini key from Settings. The form is pre-filled with date, station, litres, $/L and total, and only empty fields are filled.
+  - Warns if the receipt total differs from the bank amount, or if it isn't a fuel receipt.
+  - Without a key, nothing changes.
+
 **Not yet:**
-- other car costs: insurance, rego, servicing, tyres, Linkt tolls paid, loan interest
-- reading receipts with AI (R2)
-- linking each Uber payout to its bank deposit
-- logbook / business-use % calculation from km (R5)
-- the BAS helper (R6)
-- the Tax page section
+- a BAS helper per quarter (R6)
+- a "Rideshare" section on the Tax page and the FY export ZIP for the tax agent
+- per-day earnings / $ per hour insights (needs shift times)
 
 ## 10. Updated build order
 1. **R0** (owner, with a tax agent): ABN + GST registration. The app needs nothing for this.

@@ -2,10 +2,13 @@
 //
 // Income  = Uber earnings (fares - service fee + quests + tips + other)
 //         + events from previous weeks + reimbursements (tolls refunded by Uber)
-// Costs   = fuel x business-use %  (other car costs come later)
+// Costs   = (fuel + other car costs) x business-use %. Loan repayments count
+//           only their interest.
 // GST     = rough estimate only: 1/11 of fares, less 1/11 of the Uber service
-//           fee and the GST in the business share of fuel. Not tax advice.
+//           fee and the GST in the business share of fuel and car costs.
+//           Not tax advice.
 
+import { countableAmount } from './car-costs'
 import { businessShare } from './fuel'
 
 export interface WeekFigures {
@@ -25,6 +28,20 @@ export interface FuelFigures {
   status: string
 }
 
+export interface CostFigures {
+  costDate: string
+  kind: string
+  amount: number
+  interest: number | null
+  gst: number | null
+  status: string
+}
+
+/** GST assumed when a cost has none recorded. Rego and loans carry no GST. */
+export function defaultCostGst(kind: string, amount: number): number {
+  return kind === 'loan' || kind === 'rego' ? 0 : Math.round((amount / 11) * 100) / 100
+}
+
 export interface PeriodSummary {
   period: string // YYYY-MM, or 'total'
   grossFares: number
@@ -32,6 +49,8 @@ export interface PeriodSummary {
   income: number
   fuel: number // full fuel spend
   fuelBusiness: number // rideshare share of fuel
+  carCosts: number // other car costs (loan: interest only)
+  carCostsBusiness: number // rideshare share of them
   profit: number
   trips: number
   profitPerTrip: number | null
@@ -51,7 +70,7 @@ const r2 = (n: number) => Math.round(n * 100) / 100
 
 function empty(period: string): PeriodSummary {
   return {
-    period, grossFares: 0, serviceFee: 0, income: 0, fuel: 0, fuelBusiness: 0, profit: 0,
+    period, grossFares: 0, serviceFee: 0, income: 0, fuel: 0, fuelBusiness: 0, carCosts: 0, carCostsBusiness: 0, profit: 0,
     trips: 0, profitPerTrip: null, gstOnFares: 0, gstCredits: 0, gstEstimate: 0,
   }
 }
@@ -60,6 +79,7 @@ export function summariseRideshare(
   weeks: WeekFigures[],
   fuel: FuelFigures[],
   businessUsePct: number | null,
+  costs: CostFigures[] = [],
 ): RideshareSummary {
   const pct = businessUsePct ?? 100
   const byMonth = new Map<string, PeriodSummary>()
@@ -69,6 +89,7 @@ export function summariseRideshare(
     if (!m) byMonth.set(key, (m = empty(key)))
     return m
   }
+  // GST credits from fuel and car costs (business share), by month
   const fuelGstBusiness = new Map<string, number>()
 
   for (const w of weeks) {
@@ -85,6 +106,13 @@ export function summariseRideshare(
     const gst = f.gst ?? f.total / 11
     fuelGstBusiness.set(m.period, (fuelGstBusiness.get(m.period) ?? 0) + (gst * pct) / 100)
   }
+  for (const c of costs) {
+    if (c.status === 'dismissed') continue
+    const m = get(c.costDate)
+    m.carCosts += countableAmount(c)
+    const gst = c.gst ?? defaultCostGst(c.kind, c.amount)
+    fuelGstBusiness.set(m.period, (fuelGstBusiness.get(m.period) ?? 0) + (gst * pct) / 100)
+  }
 
   const finish = (m: PeriodSummary, fuelGst: number) => {
     m.grossFares = r2(m.grossFares)
@@ -92,7 +120,9 @@ export function summariseRideshare(
     m.income = r2(m.income)
     m.fuel = r2(m.fuel)
     m.fuelBusiness = businessShare(m.fuel, pct)
-    m.profit = r2(m.income - m.fuelBusiness)
+    m.carCosts = r2(m.carCosts)
+    m.carCostsBusiness = businessShare(m.carCosts, pct)
+    m.profit = r2(m.income - m.fuelBusiness - m.carCostsBusiness)
     m.profitPerTrip = m.trips > 0 ? r2(m.profit / m.trips) : null
     m.gstOnFares = r2(m.grossFares / 11)
     m.gstCredits = r2(m.serviceFee / 11 + fuelGst)
@@ -110,6 +140,7 @@ export function summariseRideshare(
     total.serviceFee += m.serviceFee
     total.income += m.income
     total.fuel += m.fuel
+    total.carCosts += m.carCosts
     total.trips += m.trips
   }
   const totalFuelGst = [...fuelGstBusiness.values()].reduce((s, n) => s + n, 0)

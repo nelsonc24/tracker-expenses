@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Camera, FileText, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { todayInAppTimeZone } from '@/lib/account-balance'
+import { readReceiptValues, uploadReceipt } from './receipt-upload'
 
 export interface FuelLog {
   id: string
@@ -33,26 +34,6 @@ interface Props {
   onSaved: () => void
 }
 
-const MAX_SIDE = 1600
-
-/** Shrink a photo in the browser so receipts stay small (~200–400 KB). */
-async function compressImage(file: File): Promise<File> {
-  if (!file.type.startsWith('image/') || file.type === 'image/heic' || file.type === 'image/heif') return file
-  try {
-    const bitmap = await createImageBitmap(file)
-    const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(bitmap.width * scale)
-    canvas.height = Math.round(bitmap.height * scale)
-    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    const blob: Blob | null = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.75))
-    if (!blob || blob.size >= file.size) return file
-    return new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' })
-  } catch {
-    return file
-  }
-}
-
 const num = (s: string) => (s.trim() === '' ? null : Number(s))
 
 export function FuelDialog({ open, onOpenChange, log, onSaved }: Props) {
@@ -67,6 +48,7 @@ export function FuelDialog({ open, onOpenChange, log, onSaved }: Props) {
   const [receiptId, setReceiptId] = useState<string | null>(null)
   const [receiptName, setReceiptName] = useState<string | null>(null)
   const [uploading, setUploading] = useState(false)
+  const [reading, setReading] = useState(false)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -92,19 +74,33 @@ export function FuelDialog({ open, onOpenChange, log, onSaved }: Props) {
   async function upload(file: File) {
     setUploading(true)
     try {
-      const small = await compressImage(file)
-      if (small.size > 5 * 1024 * 1024) throw new Error('Receipt must be 5 MB or smaller')
-      const form = new FormData()
-      form.append('file', small)
-      const res = await fetch('/api/rideshare/receipts', { method: 'POST', body: form })
-      const body = await res.json()
-      if (!res.ok) throw new Error(body.error || 'Upload failed')
-      setReceiptId(body.id)
-      setReceiptName(file.name)
+      const saved = await uploadReceipt(file)
+      setReceiptId(saved.id)
+      setReceiptName(saved.fileName)
+      setUploading(false)
+
+      // Fill empty fields from the receipt (needs a Gemini key in Settings)
+      setReading(true)
+      const { values, reason } = await readReceiptValues(saved.id)
+      if (values) {
+        if (!fromBank && values.date && values.date <= todayInAppTimeZone()) setLogDate(values.date)
+        if (values.litres) setLitres(v => v || String(values.litres))
+        if (values.pricePerLitre) setPricePerLitre(v => v || String(values.pricePerLitre))
+        if (!fromBank && values.total) setTotal(v => v || values.total!.toFixed(2))
+        if (values.merchant) setStation(v => v || values.merchant!)
+        if (!values.isFuel) toast.warning('This does not look like a fuel receipt. Car costs go under Other car costs.')
+        else toast.success('Receipt read. Check the values before saving.')
+        if (fromBank && values.total && log && Math.abs(values.total - parseFloat(log.total)) > 0.01) {
+          toast.warning(`The receipt total ${values.total.toFixed(2)} differs from the bank amount ${parseFloat(log.total).toFixed(2)}`)
+        }
+      } else if (reason) {
+        toast.message(reason)
+      }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Upload failed')
     } finally {
       setUploading(false)
+      setReading(false)
     }
   }
 
@@ -215,6 +211,7 @@ export function FuelDialog({ open, onOpenChange, log, onSaved }: Props) {
                 />
               </label>
             )}
+            {reading && <p className="text-xs text-muted-foreground">Reading the receipt…</p>}
             <p className="text-xs text-muted-foreground">
               Keep receipts for 5 years. For purchases over $82.50 you need the tax invoice to claim the GST back.
             </p>
@@ -228,7 +225,7 @@ export function FuelDialog({ open, onOpenChange, log, onSaved }: Props) {
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancel</Button>
-          <Button onClick={save} disabled={saving || uploading}>{saving ? 'Saving…' : 'Save'}</Button>
+          <Button onClick={save} disabled={saving || uploading || reading}>{saving ? 'Saving…' : 'Save'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

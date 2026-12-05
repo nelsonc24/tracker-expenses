@@ -10,6 +10,8 @@ import { toast } from 'sonner'
 import { formatCurrency } from '@/lib/utils'
 import { VehicleDialog, FUEL_TYPES, type Vehicle } from '@/components/rideshare/vehicle-dialog'
 import { FuelDialog, type FuelLog } from '@/components/rideshare/fuel-dialog'
+import { CarCostsCard, type CarCost } from '@/components/rideshare/car-costs-card'
+import { LogbookCard, type LogbookSummary, type Shift } from '@/components/rideshare/logbook-card'
 
 interface PeriodSummary {
   period: string
@@ -18,6 +20,8 @@ interface PeriodSummary {
   income: number
   fuel: number
   fuelBusiness: number
+  carCosts: number
+  carCostsBusiness: number
   profit: number
   trips: number
   profitPerTrip: number | null
@@ -33,6 +37,12 @@ interface Summary {
   total: PeriodSummary
   weeksImported: number
   lastWeek: string | null
+  payouts: {
+    count: number
+    matched: number
+    total: number
+    unmatched: { date: string; amount: number; weekStart: string }[]
+  }
 }
 
 interface FuelResponse {
@@ -79,6 +89,8 @@ function Stat({ title, value, note, tone }: { title: string; value: string; note
 export default function RidesharePage() {
   const [summary, setSummary] = useState<Summary | null>(null)
   const [fuel, setFuel] = useState<FuelResponse | null>(null)
+  const [costs, setCosts] = useState<CarCost[]>([])
+  const [logbook, setLogbook] = useState<{ shifts: Shift[]; summary: LogbookSummary } | null>(null)
   const [loading, setLoading] = useState(true)
   const [vehicleOpen, setVehicleOpen] = useState(false)
   const [fuelOpen, setFuelOpen] = useState(false)
@@ -89,21 +101,44 @@ export default function RidesharePage() {
 
   const load = useCallback(async () => {
     try {
-      const [s, f] = await Promise.all([fetch('/api/rideshare/summary'), fetch('/api/rideshare/fuel')])
-      if (!s.ok || !f.ok) throw new Error('Failed to load')
+      // Fuel and car costs first: they pull new purchases from bank imports, which the summary then includes
+      const [f, c, l] = await Promise.all([fetch('/api/rideshare/fuel'), fetch('/api/rideshare/costs'), fetch('/api/rideshare/logbook')])
+      const s = await fetch('/api/rideshare/summary')
+      if (!s.ok || !f.ok || !c.ok || !l.ok) throw new Error('Failed to load')
       const fuelData: FuelResponse = await f.json()
+      const costData: { sync: { created: number }; costs: CarCost[] } = await c.json()
       setSummary(await s.json())
       setFuel(fuelData)
-      const { created, linked } = fuelData.sync
-      if (created + linked > 0) {
-        toast.success(`${created + linked} fuel purchase${created + linked === 1 ? '' : 's'} added from your bank transactions`)
-      }
+      setCosts(costData.costs)
+      setLogbook(await l.json())
+      const added = fuelData.sync.created + fuelData.sync.linked + costData.sync.created
+      if (added > 0) toast.success(`${added} car purchase${added === 1 ? '' : 's'} added from your bank transactions`)
     } catch {
       toast.error('Could not load rideshare data')
     } finally {
       setLoading(false)
     }
   }, [])
+
+  async function applyBusinessPct(pct: number) {
+    if (!fuel?.vehicle) return
+    const v = fuel.vehicle
+    const res = await fetch('/api/rideshare/vehicle', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: v.name,
+        rego: v.rego,
+        fuelType: v.fuelType,
+        startDate: v.startDate,
+        startOdometer: v.startOdometer,
+        businessUsePct: pct,
+      }),
+    })
+    if (!res.ok) return toast.error('Failed to update business use')
+    toast.success(`Business use set to ${pct}%`)
+    await load()
+  }
 
   useEffect(() => {
     void load()
@@ -203,15 +238,15 @@ export default function RidesharePage() {
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           <Stat title="Uber income" value={formatCurrency(total.income)} note={`${total.trips} trips · ${summary?.weeksImported ?? 0} weeks imported`} />
           <Stat
-            title="Fuel (Uber share)"
-            value={formatCurrency(total.fuelBusiness)}
-            note={summary?.businessUsePctAssumed ? '100% assumed until you set business use %' : `${summary?.businessUsePct}% of ${formatCurrency(total.fuel)}`}
+            title="Car costs (Uber share)"
+            value={formatCurrency(total.fuelBusiness + total.carCostsBusiness)}
+            note={`Fuel ${formatCurrency(total.fuelBusiness)} + other ${formatCurrency(total.carCostsBusiness)} · ${summary?.businessUsePctAssumed ? '100% assumed until you set business use %' : `${summary?.businessUsePct}% business use`}`}
           />
           <Stat
             title="Profit so far"
             value={formatCurrency(total.profit)}
             tone={total.profit >= 0 ? 'good' : 'bad'}
-            note={total.profitPerTrip !== null ? `${formatCurrency(total.profitPerTrip)} per trip · fuel only, other car costs not yet included` : 'Fuel only, other car costs not yet included'}
+            note={total.profitPerTrip !== null ? `${formatCurrency(total.profitPerTrip)} per trip, before income tax` : 'Before income tax'}
           />
           <Stat
             title="GST to set aside (estimate)"
@@ -225,7 +260,7 @@ export default function RidesharePage() {
         <Card>
           <CardHeader>
             <CardTitle>Month by month</CardTitle>
-            <CardDescription>Income is Uber earnings plus toll reimbursements. Costs are fuel (Uber share) for now.</CardDescription>
+            <CardDescription>Income is Uber earnings plus toll reimbursements. Costs are the Uber share of fuel and other car costs.</CardDescription>
           </CardHeader>
           <CardContent className="overflow-x-auto">
             <Table>
@@ -236,6 +271,7 @@ export default function RidesharePage() {
                   <TableHead className="text-right">Uber fee</TableHead>
                   <TableHead className="text-right">Income</TableHead>
                   <TableHead className="text-right">Fuel</TableHead>
+                  <TableHead className="text-right">Other car</TableHead>
                   <TableHead className="text-right">Profit</TableHead>
                   <TableHead className="text-right">Trips</TableHead>
                   <TableHead className="text-right">GST est.</TableHead>
@@ -249,6 +285,7 @@ export default function RidesharePage() {
                     <TableCell className="text-right text-muted-foreground">-{formatCurrency(m.serviceFee)}</TableCell>
                     <TableCell className="text-right">{formatCurrency(m.income)}</TableCell>
                     <TableCell className="text-right text-muted-foreground">-{formatCurrency(m.fuelBusiness)}</TableCell>
+                    <TableCell className="text-right text-muted-foreground">-{formatCurrency(m.carCostsBusiness)}</TableCell>
                     <TableCell className={`text-right font-medium ${m.profit >= 0 ? 'text-green-600' : 'text-red-600'}`}>{formatCurrency(m.profit)}</TableCell>
                     <TableCell className="text-right">{m.trips}</TableCell>
                     <TableCell className="text-right">{formatCurrency(Math.max(0, m.gstEstimate))}</TableCell>
@@ -364,6 +401,44 @@ export default function RidesharePage() {
               </Button>
             )}
           </CardContent>
+        </Card>
+      )}
+
+      {vehicle && (
+        <div className="grid gap-6 xl:grid-cols-2">
+          <CarCostsCard costs={costs} businessUsePct={summary && !summary.businessUsePctAssumed ? summary.businessUsePct : null} onChanged={() => void load()} />
+          {logbook && (
+            <LogbookCard
+              shifts={logbook.shifts}
+              summary={logbook.summary}
+              currentPct={vehicle.businessUsePct ? parseFloat(vehicle.businessUsePct) : null}
+              onChanged={() => void load()}
+              onUsePct={pct => void applyBusinessPct(pct)}
+            />
+          )}
+        </div>
+      )}
+
+      {summary && summary.payouts.count > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2"><Landmark className="h-5 w-5" /> Uber payouts in your bank</CardTitle>
+            <CardDescription>
+              {summary.payouts.matched} of {summary.payouts.count} payouts ({formatCurrency(summary.payouts.total)}) found in your imported bank transactions.
+            </CardDescription>
+          </CardHeader>
+          {summary.payouts.unmatched.length > 0 && (
+            <CardContent className="space-y-1 text-sm">
+              <p className="text-muted-foreground">Not found yet. Import the bank file that covers these dates, or check which account Uber pays into:</p>
+              <ul className="grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                {summary.payouts.unmatched.map(p => (
+                  <li key={`${p.date}-${p.amount}`} className="flex justify-between rounded border px-2 py-1">
+                    <span>{dayLabel(p.date)}</span><span className="font-medium">{formatCurrency(p.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          )}
         </Card>
       )}
 
