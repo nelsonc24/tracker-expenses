@@ -92,6 +92,13 @@
       "when": 1796502370807,
       "tag": "0012_balance_as_of",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796502575382,
+      "tag": "0013_rideshare",
+      "breakpoints": true
     }
   ]
 }

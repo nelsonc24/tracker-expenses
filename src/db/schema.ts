@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, decimal, integer, boolean, uuid, jsonb, index, unique, date } from 'drizzle-orm/pg-core'
+import { pgTable, text, timestamp, decimal, integer, boolean, uuid, jsonb, index, unique, date, customType } from 'drizzle-orm/pg-core'
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { z } from 'zod'
 
@@ -1006,3 +1006,107 @@ export const inboundEmails = pgTable('inbound_emails', {
 
 export type SelectImportSender = typeof importSenders.$inferSelect
 export type SelectInboundEmail = typeof inboundEmails.$inferSelect
+
+// ── Rideshare (Uber driving) ─────────────────────────────────────────────────
+// See docs/RIDESHARE_DRIVER_PLAN_2026-12-05.md.
+
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return 'bytea'
+  },
+})
+
+// The car used for rideshare. businessUsePct comes from the 12-week logbook and
+// splits shared car costs (fuel, servicing, insurance) into the rideshare share.
+export const vehicles = pgTable('vehicles', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  name: text('name').notNull(), // "Nissan X-Trail"
+  rego: text('rego'),
+  fuelType: text('fuel_type'), // 'unleaded_91' | 'unleaded_95' | 'unleaded_98' | 'e10' | 'diesel' | 'lpg' | 'hybrid' | 'electric'
+  startOdometer: integer('start_odometer'),
+  startDate: date('start_date', { mode: 'string' }), // first day driving for rideshare; fuel before it is not linked
+  businessUsePct: decimal('business_use_pct', { precision: 5, scale: 2 }),
+  debtId: uuid('debt_id').references(() => debts.id, { onDelete: 'set null' }), // car loan (only interest is a cost)
+  isActive: boolean('is_active').default(true).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index('vehicles_user_id_idx').on(table.userId),
+}))
+
+// Receipt files (photos/PDFs). Stored in the database so they are only ever
+// served through an authenticated route; photos are shrunk in the browser first.
+// The ATO expects records to be kept for 5 years, so nothing deletes these automatically.
+export const receipts = pgTable('receipts', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  fileName: text('file_name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  size: integer('size').notNull(),
+  data: bytea('data').notNull(),
+  // Fields read from the receipt (AI), kept for audit
+  extracted: jsonb('extracted').$type<Record<string, string | number | null>>(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index('receipts_user_id_idx').on(table.userId),
+}))
+
+// One fill-up. Created automatically from a fuel purchase in the bank import
+// (source 'bank', linked by transactionId) or typed in (source 'manual').
+export const fuelLogs = pgTable('fuel_logs', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  vehicleId: uuid('vehicle_id').references(() => vehicles.id, { onDelete: 'set null' }),
+  transactionId: uuid('transaction_id').references(() => transactions.id, { onDelete: 'set null' }),
+  logDate: date('log_date', { mode: 'string' }).notNull(),
+  odometer: integer('odometer'),
+  litres: decimal('litres', { precision: 8, scale: 3 }),
+  pricePerLitre: decimal('price_per_litre', { precision: 6, scale: 3 }), // $/L
+  total: decimal('total', { precision: 10, scale: 2 }).notNull(), // positive, GST inclusive
+  gst: decimal('gst', { precision: 10, scale: 2 }),
+  station: text('station'),
+  fuelType: text('fuel_type'),
+  receiptId: uuid('receipt_id').references(() => receipts.id, { onDelete: 'set null' }),
+  source: text('source').default('manual').notNull(), // 'manual' | 'bank'
+  status: text('status').default('active').notNull(), // 'active' | 'dismissed' (bank row that was not fuel)
+  notes: text('notes'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  userDateIdx: index('fuel_logs_user_date_idx').on(table.userId, table.logDate),
+  transactionUnique: unique('fuel_logs_transaction_unique').on(table.transactionId),
+}))
+
+// One platform statement week (Uber weekly statement). A partial week is
+// replaced when the full statement for the same week is imported.
+export const rideshareWeeks = pgTable('rideshare_weeks', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
+  platform: text('platform').default('uber').notNull(), // 'uber' | 'didi' | 'ola' | 'uber_eats'
+  periodStart: date('period_start', { mode: 'string' }).notNull(),
+  periodEnd: date('period_end', { mode: 'string' }).notNull(),
+  partial: boolean('partial').default(false).notNull(),
+  fare: decimal('fare', { precision: 12, scale: 2 }).default('0').notNull(),
+  serviceFee: decimal('service_fee', { precision: 12, scale: 2 }).default('0').notNull(), // negative
+  promotions: decimal('promotions', { precision: 12, scale: 2 }).default('0').notNull(),
+  tips: decimal('tips', { precision: 12, scale: 2 }).default('0').notNull(),
+  otherEarnings: decimal('other_earnings', { precision: 12, scale: 2 }).default('0').notNull(),
+  yourEarnings: decimal('your_earnings', { precision: 12, scale: 2 }).default('0').notNull(),
+  refundsAndExpenses: decimal('refunds_and_expenses', { precision: 12, scale: 2 }).default('0').notNull(),
+  tolls: decimal('tolls', { precision: 12, scale: 2 }).default('0').notNull(),
+  previousWeeks: decimal('previous_weeks', { precision: 12, scale: 2 }).default('0').notNull(),
+  payoutsTotal: decimal('payouts_total', { precision: 12, scale: 2 }).default('0').notNull(),
+  tripCount: integer('trip_count').default(0).notNull(),
+  reconciles: boolean('reconciles').default(true).notNull(),
+  // Payout list, earnings breakdown and per-day trips/earnings, as parsed
+  detail: jsonb('detail').$type<Record<string, unknown>>(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+}, (table) => ({
+  userWeekUnique: unique('rideshare_weeks_user_week_unique').on(table.userId, table.platform, table.periodStart),
+}))
+
+export type SelectVehicle = typeof vehicles.$inferSelect
+export type SelectFuelLog = typeof fuelLogs.$inferSelect
+export type SelectRideshareWeek = typeof rideshareWeeks.$inferSelect

@@ -18,6 +18,7 @@ import {
   Sparkles,
   Bot,
   FileText,
+  Car,
   PiggyBank,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -56,6 +57,7 @@ const navigation = [
   { name: 'Bills', href: '/bills', icon: Receipt },
   { name: 'Recurring', href: '/recurring', icon: Calendar },
   { name: 'Tax Return', href: '/tax', icon: FileText },
+  { name: 'Rideshare', href: '/rideshare', icon: Car },
 ]
 
 const analyticsItems = [
