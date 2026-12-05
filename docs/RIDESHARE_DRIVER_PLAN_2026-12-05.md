@@ -127,8 +127,90 @@ Generate the migrations with drizzle-kit. The balance plan found that columns ad
 4. Rideshare **R3–R5**: earnings, insights, tax.
 5. Balance **Phase 4–5**, plus MyCard and Nissan parsers, then Rideshare **R6**.
 
-## 6. Questions before building
-1. Do you drive only for Uber, or also DiDi or Ola, or Uber Eats deliveries?
-2. Is the Nissan (financed through Nissan Financial Services) the car you drive for Uber?
-3. Are you already GST-registered and lodging BAS, or do you need help with that part first?
-4. Do you get Uber's weekly statement as a PDF or CSV? A sample (with personal details removed) would let us build the importer.
+## 6. Owner answers (2026-12-05)
+
+| Question | Answer | Effect on the plan |
+|---|---|---|
+| Platforms | Uber only for now; others later | `platform` stays a column on every earnings row; the importer is per platform (`src/lib/rideshare/<platform>-statement.ts`) behind one interface, so DiDi, Ola or Uber Eats can be added later without schema changes. |
+| Nissan is the Uber car? | Yes | Vehicle is linked to the Nissan Financial Services loan in Debts. Only the **interest** portion × business-use % is a deductible cost. Principal repayments are a transfer to a liability, not an expense. Depreciation of the car is available under the logbook method. |
+| GST / BAS | **Not registered yet**; needs help | New **R0 phase: GST setup checklist** (below), done first. |
+| Uber statements | Weekly PDF; owner supplied a merged file of all weeks | **Importer parser built** (section 7). |
+
+## 7. Uber statement importer: status
+
+The parser is done; it doesn't write to the database or have a screen yet.
+- `src/lib/rideshare/pdf-lines.ts` rebuilds each line of the PDF with its column positions, using `pdf2json`, which the app already uses.
+- `src/lib/rideshare/uber-statement.ts` is a pure parser. For each week it reads:
+  - starting and ending balance, earnings, refunds and expenses, events from previous weeks
+  - payouts, with the date they went to the bank
+  - the earnings breakdown: fare (surge, wait time, fuel surcharge…), service fee, promotions and quests, tips, booking-fee pass-through, cancellations
+  - tolls
+  - every trip, with date, product (UberX, POOL, Uber Pet…) and earnings
+- It handles:
+  - merged files in any order; repeated weeks are skipped (the owner's file contained the 27 Jul week twice)
+  - partial weeks (e.g. "23 Nov 4 am – 23 Nov 3 pm")
+  - weeks with only some table columns, and amounts that merge into one cell
+  - "Sept" month spelling and new-year weeks
+- **Every week is checked against Uber's own balance:** start + earnings + refunds + previous weeks − payouts = end. A week that fails is flagged, not trusted.
+- CLI: `npx tsx scripts/parse-uber-statement.ts <file.pdf> [--json]` prints the weekly table (read-only).
+- Tests: `tests/uber-statement.test.ts` (11 tests, synthetic data; the real statements contain personal details and are **not** committed).
+
+**Result on the owner's file:** 169 pages, 22 weeks (27 Jul – 23 Nov 2026), 4 duplicate pages skipped.
+- All 22 weeks reconcile to the cent.
+- Trip rows add up exactly to the weekly totals.
+- 974 trips.
+
+| Total 27 Jul – 23 Nov 2026 | A$ |
+|---|---|
+| Gross fares | 21,417.08 |
+| Uber service fee | −5,757.10 (26.9% of fares) |
+| Promotions (quests) | 675.00 |
+| Tips | 96.00 |
+| **Net earnings** | **16,430.98** |
+| Toll reimbursements | 485.79 |
+| Paid to bank | 16,738.68 |
+| Average net per full week (3 Aug – 22 Nov, 16 weeks) | ≈ 1,003.88 |
+| Average net per trip | ≈ 16.87 |
+
+Fuel, car and loan costs aren't recorded yet, so **profit is not known yet**; the fuel log (R1) supplies it.
+
+**Next steps for the importer:**
+- a `rideshare_weeks` / `rideshare_trips` table
+- an upload screen with a preview that shows the reconcile status
+- dedup by (platform, periodStart, periodEnd)
+- each payout linked to its bank deposit (date ±2 days, same amount)
+
+The deposits are tagged as rideshare income, not transfers.
+
+## 8. R0 — GST & ABN setup (help for the owner)
+
+General guidance only. Confirm with a registered tax or BAS agent, ideally before the next BAS due date.
+
+1. **Get an ABN** as a sole trader: free, at the Australian Business Register (abr.gov.au). The activity is ride-sourcing or taxi services.
+2. **Register for GST.** The ATO requires anyone who provides ride-sourcing (taxi travel) to be registered for GST **from the day they start**, whatever their turnover; the $75k threshold does not apply. Register through ATO Online services (via myGov) or ask a tax agent to do it.
+   - Since driving started around **late July 2026**, the registration will probably need to be **backdated** to that date.
+3. **Enter your ABN and GST status in the Uber driver app or website** (tax settings). Uber then issues tax invoices on your behalf to riders.
+4. **Lodge a BAS**, usually quarterly. The July–September 2026 quarter may already be due, so ask the agent about catching up.
+5. **Keep records for 5 years:** Uber statements and tax summaries, fuel and car receipts, the logbook. This app will store them.
+
+**Rough idea of the GST position for 27 Jul – 23 Nov.** These are estimates for planning, not advice:
+- GST payable ≈ 1/11 of gross fares = 21,417.08 ÷ 11 ≈ **A$1,947**.
+- Possible credits:
+  - ≈ 1/11 of the Uber service fee (≈ A$523)
+  - GST on fuel, servicing, tyres, phone and similar, × business-use %. This is why logging fuel receipts matters.
+- **Net GST is likely somewhere around A$1,000–1,400 for the period** depending on car costs. Setting aside ≈ 7–9% of gross fares is a sensible reserve until the agent confirms.
+- Income tax is separate: the profit is added to any other income on the tax return.
+
+The app will help with this:
+- **"Tax & GST reserve" card** (R4): GST collected − GST credits for the current quarter, plus an income-tax reserve estimate on profit.
+- **BAS helper** (R6): the figures for G1 (total sales), 1A (GST on sales) and 1B (GST on purchases) for the quarter, from imported statements and receipts.
+- **Settings:** an `abn`, `gstRegisteredFrom` date and BAS frequency in `rideshare_settings`. GST figures before the registration date are still calculated, so backdating can be handled.
+
+## 9. Updated build order
+1. **R0** (owner, with a tax agent): ABN + GST registration. The app needs nothing for this.
+2. Balance plan Phase 0, quick wins and Phase 1.
+3. **R1–R2**: vehicle, fuel log, receipts with OCR.
+4. **R3**: Uber statement import, using the finished parser: tables, upload screen, payout ↔ bank deposit matching.
+5. **R4**: profit dashboard and tax/GST reserve card.
+6. Balance plan Phase 2–3.
+7. **R5–R6**: logbook, Tax page section, BAS helper. Then balance Phase 4–5 with the MyCard and Nissan importers.
