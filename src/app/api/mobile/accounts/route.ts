@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
-import { db } from '@/db'
-import { accounts } from '@/db/schema'
-import { eq, desc } from 'drizzle-orm'
+import { getUserAccountsWithBalance } from '@/lib/db-utils'
 
 // Get all accounts for mobile
 export async function GET() {
@@ -12,18 +10,15 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
-    const userAccounts = await db
-      .select()
-      .from(accounts)
-      .where(eq(accounts.userId, userId))
-      .orderBy(desc(accounts.createdAt))
+    const userAccounts = await getUserAccountsWithBalance(userId)
 
     const formatted = userAccounts.map(a => ({
       id: a.id,
       name: a.name,
       institution: a.institution,
       accountType: a.accountType,
-      balance: parseFloat(a.balance),
+      // Current balance: entered balance plus transactions after its date
+      balance: a.calculatedBalance,
       currency: a.currency,
       isActive: a.isActive,
       metadata: a.metadata

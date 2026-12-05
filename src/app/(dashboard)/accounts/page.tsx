@@ -1,3 +1,4 @@
+import { isLiability, summariseAccounts } from '@/lib/account-balance'
 import { currentUser } from '@clerk/nextjs/server'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
@@ -39,6 +40,7 @@ const accountTypes = {
   savings: { label: 'Savings', color: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-100' },
   credit: { label: 'Credit', color: 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-100' },
   investment: { label: 'Investment', color: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-100' },
+  loan: { label: 'Loan', color: 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-100' },
 }
 
 const connectionStatus = {
@@ -80,15 +82,9 @@ export default async function AccountsPage() {
   // Fetch user accounts with calculated balances
   const accounts = await getUserAccountsWithBalance(user.id)
 
-  const totalBalance = accounts
-    .filter(account => account.accountType !== 'credit')
-    .reduce((sum, account) => sum + account.calculatedBalance, 0)
-
-  const totalDebt = accounts
-    .filter(account => account.accountType === 'credit' && account.calculatedBalance < 0)
-    .reduce((sum, account) => sum + Math.abs(account.calculatedBalance), 0)
-
-  const netWorth = totalBalance - totalDebt
+  // Every account counts with its sign (liabilities negative), so money moved
+  // between your own accounts never disappears from net worth.
+  const { assets: totalBalance, debt: totalDebt, netWorth } = summariseAccounts(accounts)
 
   return (
     <SafePageWrapper>
@@ -117,7 +113,7 @@ export default async function AccountsPage() {
               ${totalBalance.toLocaleString('en-AU', { minimumFractionDigits: 2 })}
             </div>
             <p className="text-xs text-muted-foreground">
-              Across {accounts.filter(a => a.accountType !== 'credit').length} accounts
+              Across {accounts.filter(a => !isLiability(a.accountType)).length} accounts
             </p>
           </CardContent>
         </Card>
@@ -132,7 +128,7 @@ export default async function AccountsPage() {
               ${totalDebt.toLocaleString('en-AU', { minimumFractionDigits: 2 })}
             </div>
             <p className="text-xs text-muted-foreground">
-              {accounts.filter(a => a.accountType === 'credit').length} credit accounts
+              {accounts.filter(a => isLiability(a.accountType)).length} credit card and loan accounts
             </p>
           </CardContent>
         </Card>
@@ -201,16 +197,14 @@ export default async function AccountsPage() {
                     <div className="text-left sm:text-right">
                       <div className={cn(
                         "text-lg sm:text-xl font-bold",
-                        account.accountType === 'credit' 
-                          ? balance < 0 ? "text-red-600" : "text-green-600"
-                          : "text-foreground"
+                        balance < 0 ? "text-red-600" : isLiability(account.accountType) ? "text-green-600" : "text-foreground"
                       )}>
-                        {account.accountType === 'credit' && balance < 0 ? '-' : ''}
+                        {balance < 0 ? '-' : ''}
                         ${Math.abs(balance).toLocaleString('en-AU', { minimumFractionDigits: 2 })}
                       </div>
-                      {account.accountType === 'credit' && (
+                      {isLiability(account.accountType) && (
                         <p className="text-xs sm:text-sm text-muted-foreground">
-                          Credit Account
+                          {balance < 0 ? 'Owed' : 'In credit'}
                         </p>
                       )}
                     </div>

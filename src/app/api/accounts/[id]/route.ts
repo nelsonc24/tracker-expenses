@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { currentUser } from '@clerk/nextjs/server'
 import { getAccountById, updateAccount, deleteAccount } from '@/lib/db-utils'
+import { isValidIsoDate, todayInAppTimeZone } from '@/lib/account-balance'
 
 interface RouteParams {
   params: Promise<{
@@ -37,7 +38,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     }
 
     const body = await request.json()
-    const { name, institution, accountType, accountNumber, bsb, balance, isActive, metadata } = body
+    const { name, institution, accountType, accountNumber, bsb, balance, balanceAsOf, isActive, metadata } = body
 
     // Validate required fields
     if (name && name.trim().length === 0) {
@@ -48,17 +49,27 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'Institution is required' }, { status: 400 })
     }
 
-    if (accountType && !['checking', 'savings', 'credit', 'investment'].includes(accountType)) {
+    if (accountType && !['checking', 'savings', 'credit', 'investment', 'loan'].includes(accountType)) {
       return NextResponse.json({ error: 'Invalid account type' }, { status: 400 })
     }
 
-    const updateData: Record<string, string | undefined> = {}
+    if (balanceAsOf !== undefined && balanceAsOf !== null && !isValidIsoDate(balanceAsOf)) {
+      return NextResponse.json({ error: 'Balance date must be YYYY-MM-DD' }, { status: 400 })
+    }
+
+    const updateData: Record<string, string | boolean | null | undefined> = {}
     if (name !== undefined) updateData.name = name
     if (institution !== undefined) updateData.institution = institution
     if (accountType !== undefined) updateData.accountType = accountType
     if (accountNumber !== undefined) updateData.accountNumber = accountNumber
     if (bsb !== undefined) updateData.bsb = bsb
-    if (balance !== undefined) updateData.balance = balance?.toString()
+    if (balance !== undefined) {
+      updateData.balance = balance?.toString()
+      // A new balance is the bank balance on the given day; default to today.
+      updateData.balanceAsOf = balanceAsOf ?? todayInAppTimeZone()
+    } else if (balanceAsOf !== undefined) {
+      updateData.balanceAsOf = balanceAsOf
+    }
     if (isActive !== undefined) updateData.isActive = isActive
     if (metadata !== undefined) updateData.metadata = metadata
 

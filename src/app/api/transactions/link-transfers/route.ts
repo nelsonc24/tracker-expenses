@@ -96,6 +96,14 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Both legs of a transfer move the same amount of money
+    if (Math.abs(Math.abs(amount1) - Math.abs(amount2)) > 0.005) {
+      return NextResponse.json(
+        { error: 'Transactions must be for the same amount to be linked as a transfer' },
+        { status: 400 }
+      )
+    }
+
     // Validate that transactions are from different accounts
     if (tx1.accountId === tx2.accountId) {
       return NextResponse.json(

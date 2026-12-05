@@ -2,6 +2,7 @@
 import {
   MIN_DETECTION_CONFIDENCE,
   bankFormats,
+  cleanAmount,
   detectBankFormatFromText,
   parseCSVLine,
   splitCsvLines,
@@ -45,14 +46,18 @@ function parseJson(buffer: ArrayBuffer, accountId: string): ParsedFile {
   }
 
   const items = Array.isArray(data) ? data : data.transactions
-  const transactions: TransactionData[] = items.map((t: any) => ({
-    date: t.date || t.transaction_date || t.transactionDate,
-    description: t.description || t.merchant || t.name,
-    amount: parseFloat(t.amount),
-    category: t.category || 'Uncategorized',
-    account: accountId,
-    type: (parseFloat(t.amount) >= 0 ? 'credit' : 'debit') as 'debit' | 'credit',
-  }))
+  const transactions: TransactionData[] = items.map((t: any) => {
+    // Accept "1,234.56", "$-12.00", "(12.00)" and DR/CR suffixes, not just plain numbers.
+    const amount = typeof t.amount === 'number' ? t.amount : parseFloat(cleanAmount(String(t.amount ?? '')))
+    return {
+      date: t.date || t.transaction_date || t.transactionDate,
+      description: t.description || t.merchant || t.name,
+      amount,
+      category: t.category || 'Uncategorized',
+      account: accountId,
+      type: (amount >= 0 ? 'credit' : 'debit') as 'debit' | 'credit',
+    }
+  })
 
   return { kind: 'json', transactions, errors: [] }
 }

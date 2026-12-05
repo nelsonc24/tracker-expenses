@@ -2,6 +2,7 @@ import { auth } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { users, accounts, categories, transactions, budgets, budgetPeriods, recurringTransactions } from '@/db/schema'
 import { eq, and, desc, asc, count, sum, gte, lte, like, or, sql, inArray } from 'drizzle-orm'
+import { firstUncountedInstant } from '@/lib/account-balance'
 
 // Type helpers for better TypeScript support
 type SelectUser = typeof users.$inferSelect
@@ -103,6 +104,7 @@ export async function createAccount(accountData: {
   accountNumber?: string
   bsb?: string
   balance?: string
+  balanceAsOf?: string | null
   metadata?: any
 }): Promise<SelectAccount | null> {
   try {
@@ -131,6 +133,7 @@ export async function updateAccount(
     accountNumber?: string
     bsb?: string
     balance?: string
+    balanceAsOf?: string | null
     isActive?: boolean
     metadata?: any
   }
@@ -823,30 +826,32 @@ export async function getRecurringTransactionsSummary(userId: string): Promise<{
   }
 }
 
-// Calculate actual account balance from initial balance plus transactions
+// Calculate an account's balance: the balance the user entered (as of
+// `balanceAsOf`) plus every non-cancelled transaction dated after that day.
+// See src/lib/account-balance.ts for the rule and why.
 export async function calculateAccountBalance(accountId: string): Promise<number> {
   try {
-    // Get the account's initial balance
     const accountResult = await db
-      .select({ balance: accounts.balance })
+      .select({ balance: accounts.balance, balanceAsOf: accounts.balanceAsOf })
       .from(accounts)
       .where(eq(accounts.id, accountId))
       .limit(1)
 
-    const initialBalance = parseFloat(accountResult[0]?.balance || '0')
+    const account = accountResult[0]
+    if (!account) return 0
 
-    // Get all transactions for this account
-    const transactionsResult = await db
-      .select({ amount: transactions.amount })
+    const conditions = [eq(transactions.accountId, accountId), sql`${transactions.status} <> 'cancelled'`]
+    if (account.balanceAsOf) {
+      conditions.push(gte(transactions.transactionDate, firstUncountedInstant(account.balanceAsOf)))
+    }
+
+    const [{ total }] = await db
+      .select({ total: sql<string>`COALESCE(SUM(${transactions.amount}), 0)` })
       .from(transactions)
-      .where(eq(transactions.accountId, accountId))
+      .where(and(...conditions))
 
-    const transactionsTotal = transactionsResult.reduce((sum, tx) => {
-      return sum + parseFloat(tx.amount || '0')
-    }, 0)
-
-    // Return initial balance plus transactions total
-    return initialBalance + transactionsTotal
+    // Sum in NUMERIC on the database, then add in cents to avoid float drift.
+    return (Math.round(parseFloat(account.balance || '0') * 100) + Math.round(parseFloat(total) * 100)) / 100
   } catch (error) {
     console.error('Error calculating account balance:', error)
     return 0

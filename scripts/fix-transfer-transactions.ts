@@ -28,6 +28,7 @@ async function findTransferCandidates(userId?: string) {
       or(
         eq(categories.name, 'Income'),
         eq(categories.name, 'Transfer'),
+        eq(categories.name, 'Transfers'), // name the importer's categoriser uses
         eq(categories.name, 'Internal Transfer')
       )
     )
