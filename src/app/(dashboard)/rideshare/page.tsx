@@ -12,6 +12,7 @@ import { VehicleDialog, FUEL_TYPES, type Vehicle } from '@/components/rideshare/
 import { FuelDialog, type FuelLog } from '@/components/rideshare/fuel-dialog'
 import { CarCostsCard, type CarCost } from '@/components/rideshare/car-costs-card'
 import { LogbookCard, type LogbookSummary, type Shift } from '@/components/rideshare/logbook-card'
+import { BasCard } from '@/components/rideshare/bas-card'
 
 interface PeriodSummary {
   period: string
@@ -97,6 +98,7 @@ export default function RidesharePage() {
   const [editing, setEditing] = useState<FuelLog | null>(null)
   const [showDismissed, setShowDismissed] = useState(false)
   const [importing, setImporting] = useState(false)
+  const [basKey, setBasKey] = useState(0)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
@@ -108,6 +110,7 @@ export default function RidesharePage() {
       const fuelData: FuelResponse = await f.json()
       const costData: { sync: { created: number }; costs: CarCost[] } = await c.json()
       setSummary(await s.json())
+      setBasKey(k => k + 1)
       setFuel(fuelData)
       setCosts(costData.costs)
       setLogbook(await l.json())
@@ -418,6 +421,8 @@ export default function RidesharePage() {
           )}
         </div>
       )}
+
+      {vehicle && <BasCard refreshKey={basKey} />}
 
       {summary && summary.payouts.count > 0 && (
         <Card>

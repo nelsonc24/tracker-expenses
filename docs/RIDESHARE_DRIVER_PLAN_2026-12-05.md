@@ -250,8 +250,18 @@ The app will help with this:
   - Warns if the receipt total differs from the bank amount, or if it isn't a fuel receipt.
   - Without a key, nothing changes.
 
+- **BAS helper** (Rideshare page, `src/lib/rideshare/bas.ts`, `GET /api/rideshare/bas`): one entry per quarter, from the first Uber week or purchase to today. By default it shows the latest quarter that has ended.
+  - **G1:** gross Uber fares in the weeks starting in the quarter (cash basis).
+  - **1A:** G1 ÷ 11.
+  - **1B:** service fee ÷ 11, plus the business share of the GST on fuel and car costs. It uses the GST typed from a receipt when there is one, otherwise 1/11; rego and loans have none.
+  - **Net:** 1A − 1B, shown as pay or refund.
+  - **Due date and status** (in progress, due, past due).
+  - **Kept out of G1 for the agent to decide:** quests/promotions, tips and toll reimbursements.
+  - **Missing tax invoices:** purchases over $82.50 with no receipt are listed.
+  - **Copy and CSV:** the figures can be copied, and all quarters downloaded as a CSV.
+  - Not yet: ABN and GST registration date settings. Every quarter is calculated, including any before registration.
+
 **Not yet:**
-- a BAS helper per quarter (R6)
 - a "Rideshare" section on the Tax page and the FY export ZIP for the tax agent
 - per-day earnings / $ per hour insights (needs shift times)
 
