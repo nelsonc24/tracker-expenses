@@ -221,8 +221,11 @@ Build the tests before changing behaviour, so every later fix is proven.
 - The `link-transfers` equal-amount check.
 - `scripts/fix-transfer-transactions.ts` uses the real category name.
 
-## 5. Open questions for the owner
-1. When you created your accounts, did you enter today's bank balance, then import past statements? If so, RC1 is almost certainly the main "lost money" cause, and the Phase 1 migration should back-solve from the running balance.
-2. Which banks and file types do you import from? (CommBank, UBank, NAB, Westpac, ANZ, Latitude PDF, email?) This sets fixture priority.
-3. Transfers to accounts you **don't** track (e.g. a partner's account, a super fund): should they count as spending, or as a separate "money out (external)" line?
-4. Credit cards: should the card balance show as a negative (liability) in net worth? This is recommended.
+## 5. Owner answers (2026-12-05) and resulting decisions
+
+| Question | Answer | Decision / plan change |
+|---|---|---|
+| 1. Entered today's balance, then imported older statements? | **Yes** | RC1 is confirmed as the main cause. The Phase 1 migration back-solves each account's opening balance from the bank running balance (UBank and CommBank CSVs carry it) or from the PDF statement's opening balance. Where neither exists, the user enters "balance on date X" once in a reconciliation wizard. |
+| 2. Banks and file types | UBank, CommBank, Latitude Financial Services, **MyCard**, **Nissan Financial Services**; CSV and PDF statements | Fixture priority: UBank CSV, CommBank CSV, Latitude PDF/CSV, MyCard, Nissan. **Gap:** MyCard and Nissan Financial Services have no parser today. Nissan appears only as a CommBank direct-debit description. Add to Phase 4: a MyCard statement parser (credit account) and a Nissan Financial Services statement parser (loan account, liability). The Nissan direct debit from CommBank is then paired as a **loan repayment transfer**, linked to the existing Debts module, and split into principal and interest when the statement provides it. |
+| 3. Money sent to accounts not tracked | User used to type "transfer" or mark it manually; **now enters no description** | Description regex can't be relied on. Phase 3 changes: (a) a transfer to **own** accounts is detected by **amount/date pairing**, not text; (b) an unpaired outgoing payment to someone else (PayID, Osko, BSB transfer) is treated as **money out**: it counts as spending under a new default category **"Payments to people"**, shown as its own line in insights so it doesn't distort categories; (c) the "unmatched transfers" inbox only asks about ambiguous ones, such as a same-amount match with a third party. |
+| 4. Credit cards negative in net worth? | Yes | Liability accounts (credit card, MyCard, Latitude, Nissan loan) are stored and shown as negative balances. The account dialog enforces the sign by account type, and `getNetWorth` = assets + liabilities (liabilities already negative). |
