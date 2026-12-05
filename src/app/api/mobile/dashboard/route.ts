@@ -4,6 +4,8 @@ import { db } from '@/db'
 import { transactions, accounts, budgets, goals } from '@/db/schema'
 import { eq, and, gte, desc, sql } from 'drizzle-orm'
 import { startOfMonth, endOfMonth, subMonths } from 'date-fns'
+import { getUserAccountsWithBalance } from '@/lib/db-utils'
+import { summariseAccounts } from '@/lib/account-balance'
 
 export async function GET() {
   try {
@@ -17,17 +19,9 @@ export async function GET() {
     const monthEnd = endOfMonth(now)
     const lastMonthStart = startOfMonth(subMonths(now, 1))
 
-    // Get total balance across all accounts
-    const accountsData = await db
-      .select({
-        totalBalance: sql<string>`COALESCE(SUM(CAST(${accounts.balance} AS NUMERIC)), 0)`,
-        count: sql<number>`COUNT(*)::int`
-      })
-      .from(accounts)
-      .where(and(
-        eq(accounts.userId, userId),
-        eq(accounts.isActive, true)
-      ))
+    // Same balances and net worth as the web app (entered balance + later transactions)
+    const activeAccounts = (await getUserAccountsWithBalance(userId)).filter(a => a.isActive)
+    const { netWorth } = summariseAccounts(activeAccounts)
 
     // Get current month transactions
     const monthTransactions = await db
@@ -118,8 +112,8 @@ export async function GET() {
 
     return NextResponse.json({
       balance: {
-        total: parseFloat(accountsData[0]?.totalBalance || '0'),
-        accounts: accountsData[0]?.count || 0
+        total: netWorth,
+        accounts: activeAccounts.length
       },
       thisMonth: {
         income: totalIncome,

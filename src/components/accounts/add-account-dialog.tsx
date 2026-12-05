@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from 'react'
+import { isLiability, isValidIsoDate, todayInAppTimeZone } from '@/lib/account-balance'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { 
@@ -31,6 +32,7 @@ interface FormData {
   accountNumber: string
   bsb: string
   balance: string
+  balanceAsOf: string
 }
 
 interface FormErrors {
@@ -38,6 +40,7 @@ interface FormErrors {
   accountName?: string
   accountType?: string
   balance?: string
+  balanceAsOf?: string
 }
 
 const institutionLabels = {
@@ -61,7 +64,8 @@ export function AddAccountDialog() {
     accountType: '',
     accountNumber: '',
     bsb: '',
-    balance: ''
+    balance: '',
+    balanceAsOf: todayInAppTimeZone()
   })
   const [errors, setErrors] = useState<FormErrors>({})
 
@@ -89,6 +93,10 @@ export function AddAccountDialog() {
       }
     }
 
+    if (!isValidIsoDate(formData.balanceAsOf)) {
+      newErrors.balanceAsOf = 'Choose the date of this balance'
+    }
+
     setErrors(newErrors)
     return Object.keys(newErrors).length === 0
   }
@@ -113,6 +121,7 @@ export function AddAccountDialog() {
           accountNumber: formData.accountNumber || undefined,
           bsb: formData.bsb || undefined,
           balance: formData.balance,
+          balanceAsOf: formData.balanceAsOf,
           metadata: {
             description: `${formData.accountType} account at ${formData.institution}`,
           }
@@ -136,7 +145,8 @@ export function AddAccountDialog() {
         accountType: '',
         accountNumber: '',
         bsb: '',
-        balance: ''
+        balance: '',
+    balanceAsOf: todayInAppTimeZone()
       })
       setErrors({})
       
@@ -222,6 +232,7 @@ export function AddAccountDialog() {
                 <SelectItem value="savings">Savings</SelectItem>
                 <SelectItem value="credit">Credit Card</SelectItem>
                 <SelectItem value="investment">Investment</SelectItem>
+                <SelectItem value="loan">Loan</SelectItem>
               </SelectContent>
             </Select>
             {errors.accountType && (
@@ -250,18 +261,37 @@ export function AddAccountDialog() {
           </div>
           
           <div className="grid gap-2">
-            <Label htmlFor="balance">Current Balance (AUD) *</Label>
-            <Input
-              id="balance"
-              type="number"
-              step="0.01"
-              value={formData.balance}
-              onChange={(e) => handleFieldChange('balance', e.target.value)}
-              placeholder="0.00"
-              className={errors.balance ? 'border-red-500' : ''}
-            />
+            <Label htmlFor="balance">Balance (AUD) *</Label>
+            <div className="grid grid-cols-[1fr_auto] gap-2">
+              <Input
+                id="balance"
+                type="number"
+                step="0.01"
+                value={formData.balance}
+                onChange={(e) => handleFieldChange('balance', e.target.value)}
+                placeholder={isLiability(formData.accountType) ? '-0.00' : '0.00'}
+                className={errors.balance ? 'border-red-500' : ''}
+              />
+              <Input
+                id="balance-as-of"
+                type="date"
+                aria-label="Balance date"
+                value={formData.balanceAsOf}
+                max={todayInAppTimeZone()}
+                onChange={(e) => handleFieldChange('balanceAsOf', e.target.value)}
+                className={errors.balanceAsOf ? 'border-red-500' : ''}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              The balance your bank showed at the end of this day. Transactions after it are added automatically;
+              earlier ones are already included.
+              {isLiability(formData.accountType) && ' For a credit card or loan, enter the amount owed as a negative number.'}
+            </p>
             {errors.balance && (
               <p className="text-sm text-red-500">{errors.balance}</p>
+            )}
+            {errors.balanceAsOf && (
+              <p className="text-sm text-red-500">{errors.balanceAsOf}</p>
             )}
           </div>
         </div>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { currentUser } from '@clerk/nextjs/server'
 import { getUserAccounts, createAccount } from '@/lib/db-utils'
+import { isValidIsoDate, todayInAppTimeZone } from '@/lib/account-balance'
 
 export async function GET() {
   try {
@@ -26,7 +27,11 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { name, institution, accountType, accountNumber, bsb, balance, metadata } = body
+    const { name, institution, accountType, accountNumber, bsb, balance, balanceAsOf, metadata } = body
+
+    if (balanceAsOf !== undefined && balanceAsOf !== null && !isValidIsoDate(balanceAsOf)) {
+      return NextResponse.json({ error: 'Balance date must be YYYY-MM-DD' }, { status: 400 })
+    }
 
     const account = await createAccount({
       userId: user.id,
@@ -36,6 +41,8 @@ export async function POST(request: NextRequest) {
       accountNumber,
       bsb,
       balance: balance?.toString() || '0',
+      // The balance typed in is the bank balance on this day (default today).
+      balanceAsOf: balanceAsOf ?? todayInAppTimeZone(),
       metadata
     })
 

@@ -356,7 +356,9 @@ export function parseAmount(row: Record<string, string>, format: BankFormat): { 
           value: { debit: debitValue, credit: creditValue }
         })
       } else {
-        amount = (creditVal || 0) - (debitVal || 0)
+        // Some banks write debits as "-50" in the debit column; the column
+        // already says which way the money moved, so ignore the sign.
+        amount = Math.abs(creditVal || 0) - Math.abs(debitVal || 0)
       }
     } else if (amountCol) {
       // Handle single amount column (can be positive or negative)
@@ -389,16 +391,42 @@ export function parseAmount(row: Record<string, string>, format: BankFormat): { 
   return { amount, errors }
 }
 
-// Clean amount string (remove currency symbols, commas, quotes, etc.)
-function cleanAmount(amountStr: string): string {
+// Clean amount string (remove currency symbols, commas, quotes, etc.) and
+// normalise bank sign notations to a leading minus:
+//   "(50.00)" -> "-50.00"   accounting negative
+//   "50.00-"  -> "-50.00"   trailing minus
+//   "50.00DR" -> "-50.00"   debit marker
+//   "50.00CR" -> "50.00"    credit marker
+export function cleanAmount(amountStr: string): string {
   if (typeof amountStr !== 'string') {
-    return String(amountStr || '0')
+    return String(amountStr ?? '0')
   }
-  
-  return amountStr
-    .replace(/[$,\s"]/g, '') // Remove dollar signs, commas, spaces, quotes
-    .replace(/[()]/g, '') // Remove parentheses (sometimes used for negative amounts)
-    .trim()
+
+  let s = amountStr.replace(/[$,\s"]/g, '').replace(/^A(?=-?\d|\()/i, '').trim()
+  let negative = false
+
+  if (/^\(.*\)$/.test(s)) {
+    negative = true
+    s = s.slice(1, -1)
+  }
+  if (/DR$/i.test(s)) {
+    negative = true
+    s = s.slice(0, -2)
+  } else if (/CR$/i.test(s)) {
+    s = s.slice(0, -2)
+  }
+  if (/^[+-]?[\d.]+-$/.test(s)) {
+    negative = true
+    s = s.slice(0, -1)
+  }
+  if (s.startsWith('-')) {
+    negative = !negative
+    s = s.slice(1)
+  } else if (s.startsWith('+')) {
+    s = s.slice(1)
+  }
+
+  return negative && s !== '' ? `-${s}` : s
 }
 
 // Extract merchant name from transaction description

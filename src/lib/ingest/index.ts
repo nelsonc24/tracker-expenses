@@ -123,6 +123,8 @@ export async function importTransactions(
       receiptNumber: tx.receiptNumber || null,
       // Same as before: ISO date string -> Date (UTC midnight)
       transactionDate: new Date(tx.date),
+      // The bank's own running balance, kept so imports can be reconciled.
+      balance: runningBalance(tx),
       type: amount < 0 ? 'debit' : 'credit',
       status: 'cleared',
       isTransfer: tx.isTransfer === true || detectedTransfer,
@@ -197,6 +199,12 @@ interface UncategorisedRow {
   index: number
   description: string
   amount: number
+}
+
+/** The bank-reported running balance on a row, if the file had one. */
+function runningBalance(tx: TransactionData): string | null {
+  const n = tx.balance
+  return typeof n === 'number' && Number.isFinite(n) ? n.toFixed(2) : null
 }
 
 /** The user's rules, or none if they can't be loaded (an import must not fail because of rules). */

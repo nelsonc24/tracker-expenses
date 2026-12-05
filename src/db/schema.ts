@@ -1,4 +1,4 @@
-import { pgTable, text, timestamp, decimal, integer, boolean, uuid, jsonb, index, unique } from 'drizzle-orm/pg-core'
+import { pgTable, text, timestamp, decimal, integer, boolean, uuid, jsonb, index, unique, date } from 'drizzle-orm/pg-core'
 import { createInsertSchema, createSelectSchema } from 'drizzle-zod'
 import { z } from 'zod'
 
@@ -34,10 +34,14 @@ export const accounts = pgTable('accounts', {
   userId: text('user_id').references(() => users.id, { onDelete: 'cascade' }).notNull(),
   name: text('name').notNull(),
   institution: text('institution').notNull(),
-  accountType: text('account_type').notNull(), // 'checking', 'savings', 'credit'
+  accountType: text('account_type').notNull(), // 'checking', 'savings', 'credit', 'investment', 'loan'
   accountNumber: text('account_number'),
   bsb: text('bsb'),
+  // Balance the bank showed at the end of `balanceAsOf` (Australia/Sydney date).
+  // Only transactions after that day are added to it; see src/lib/account-balance.ts.
+  // Liabilities (credit cards, loans) are negative when money is owed.
   balance: decimal('balance', { precision: 15, scale: 2 }).default('0.00').notNull(),
+  balanceAsOf: date('balance_as_of', { mode: 'string' }),
   currency: text('currency').default('AUD').notNull(),
   isActive: boolean('is_active').default(true).notNull(),
   lastSynced: timestamp('last_synced'),
