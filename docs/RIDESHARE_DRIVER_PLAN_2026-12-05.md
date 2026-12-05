@@ -206,7 +206,43 @@ The app will help with this:
 - **BAS helper** (R6): the figures for G1 (total sales), 1A (GST on sales) and 1B (GST on purchases) for the quarter, from imported statements and receipts.
 - **Settings:** an `abn`, `gstRegisteredFrom` date and BAS frequency in `rideshare_settings`. GST figures before the registration date are still calculated, so backdating can be handled.
 
-## 9. Updated build order
+## 9. Built so far (2026-12-05)
+
+**Balance fixes** (commit "fix(balances)…"):
+- Migration `0012_balance_as_of`: each entered balance is dated, and only later transactions are added.
+- Shared net worth: one calculation for the web app and mobile.
+- Sign parsing fixes for bracketed amounts, trailing minus, and DR/CR suffixes.
+- The bank's running balance is stored on each imported row.
+- Linking two transactions as a transfer now requires equal amounts.
+- `scripts/reconcile-accounts.ts` compares each account with the bank, read-only.
+
+**Rideshare page** (`/rideshare`, sidebar "Rideshare"; migration `0013_rideshare`):
+- Car setup: name, rego, fuel type, the date you started driving and the odometer then, and your business-use % from the logbook.
+- **Petrol from bank imports goes into the fuel log automatically.**
+  - Covers card purchases on or after the start date at BP, Shell, Caltex, Ampol, 7-Eleven, United, Metro, Liberty, Coles Express and other stations.
+  - Each bank transaction is linked to at most one entry.
+  - "Not fuel" hides one (e.g. snacks at 7-Eleven) and it doesn't come back.
+  - A fill-up typed in by hand is merged with the matching bank purchase (same amount, ±2 days), so fuel is never counted twice.
+- Add or complete a fill-up: odometer, litres, $/L, total (any two give the third), station, notes.
+  - **Receipt photo or PDF**: shrunk in the browser and stored privately; only the owner can open it.
+  - The form notes that receipts should be kept for 5 years and that a tax invoice is needed for purchases over $82.50 to claim the GST.
+- Fuel stats: total spent, L/100 km, fuel cost per km, GST in fuel, and how many fill-ups are missing details or receipts.
+- **Import Uber statements**: one or more PDFs, uses the parser from section 7.
+  - A full week replaces a partial one; a partial statement never overwrites a full week.
+  - Weeks that don't reconcile are reported.
+- **Profit:**
+  - cards for income, fuel (Uber share), profit (with profit per trip) and GST to set aside
+  - a month-by-month table: fares, Uber fee, income, fuel, profit, trips, GST estimate
+
+**Not yet:**
+- other car costs: insurance, rego, servicing, tyres, Linkt tolls paid, loan interest
+- reading receipts with AI (R2)
+- linking each Uber payout to its bank deposit
+- logbook / business-use % calculation from km (R5)
+- the BAS helper (R6)
+- the Tax page section
+
+## 10. Updated build order
 1. **R0** (owner, with a tax agent): ABN + GST registration. The app needs nothing for this.
 2. Balance plan Phase 0, quick wins and Phase 1.
 3. **R1–R2**: vehicle, fuel log, receipts with OCR.

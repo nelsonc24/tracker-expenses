@@ -10,6 +10,7 @@ const isProtectedRoute = createRouteMatcher([
   '/rules(.*)',
   '/insights(.*)',
   '/settings(.*)',
+  '/rideshare(.*)',
 ])
 
 // Routes that accept a personal API token (Authorization: Bearer trk_...).
