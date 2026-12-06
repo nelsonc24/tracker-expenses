@@ -35,11 +35,16 @@ export function classifyCarCost(tx: {
   amount: number | string
   isTransfer?: boolean | null
 }): CarCostKind | null {
-  if (Number(tx.amount) >= 0 || tx.isTransfer) return null
+  if (Number(tx.amount) >= 0) return null
   if (isFuelPurchase(tx)) return null
   const text = `${tx.description} ${tx.merchant ?? ''}`.toLowerCase()
   if (/\buber\b|refund/.test(text)) return null
-  for (const [kind, re] of RULES) if (re.test(text)) return kind
+  for (const [kind, re] of RULES) {
+    if (!re.test(text)) continue
+    // A loan repayment paired with the loan account is a transfer, but its interest is still a car cost
+    if (tx.isTransfer && kind !== 'loan') return null
+    return kind
+  }
   return null
 }
 
