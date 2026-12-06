@@ -29,6 +29,19 @@ export const bankFormats: Record<string, BankFormat> = {
     balanceColumn: 'balance',
     skipRows: 0 // No header row
   },
+  // NetBank's newer export: a header row and description before amount
+  commbank: {
+    name: 'Commonwealth Bank (with headers)',
+    columns: ['Transaction Date', 'Description', 'Amount', 'Balance'],
+    dateFormat: 'DD/MM/YYYY',
+    example: '"Transaction Date","Description","Amount","Balance"\n"06/12/2026","Myer (Northland)","-6.18","25.58"',
+    amountColumns: {
+      amount: 'Amount'
+    },
+    descriptionColumn: 'Description',
+    balanceColumn: 'Balance',
+    skipRows: 1
+  },
   westpac: {
     name: 'Westpac',
     columns: ['date', 'narrative', 'debit', 'credit', 'balance'],
@@ -147,6 +160,7 @@ export const MIN_DETECTION_CONFIDENCE = 0.8
 
 // Header signatures (lower-cased). A format matches only when every required header is present.
 const headerSignatures: Array<{ key: string; required: string[]; forbidden?: string[]; confidence: number }> = [
+  { key: 'commbank', required: ['transaction date', 'description', 'amount', 'balance'], confidence: 0.97 },
   { key: 'ubank', required: ['date and time', 'description', 'debit', 'credit', 'transaction id'], confidence: 0.98 },
   { key: 'latitud', required: ['date', 'card', 'description', 'debits', 'credits'], confidence: 0.98 },
   { key: 'westpac', required: ['date', 'narrative', 'debit amount', 'credit amount'], confidence: 0.95 },
