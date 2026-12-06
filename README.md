@@ -103,7 +103,7 @@ Workflow when you change `src/db/schema.ts`:
 
 **Shortcut for steps 4–5 (no `psql` needed, works on Windows too).** Save the re-runnable SQL under `scripts/sql/`, then name the env file to use (`prod` means `.env.prod`, `local` means `.env.local`; a path works too):
 ```bash
-npm run db:apply -- prod scripts/sql/2026-12-balance-and-rideshare.sql
+pnpm db:apply prod scripts/sql/2026-12-balance-and-rideshare.sql   # or: npm run db:apply -- prod ...
 ```
 It prints the database host it is about to change (never the password), runs every statement in one transaction (all or nothing), and is safe to run again. To run any other command against a chosen env file:
 ```bash

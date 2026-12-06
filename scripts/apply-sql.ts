@@ -23,7 +23,7 @@ export function splitStatements(text: string): string[] {
 }
 
 async function main() {
-  const [envArg, file] = process.argv.slice(2)
+  const [envArg, file] = process.argv.slice(2).filter((a, i) => !(i === 0 && a === '--')) // pnpm passes a literal --
   if (!envArg || !file) {
     console.error('Usage: npm run db:apply -- <env> <file.sql>   e.g. npm run db:apply -- prod scripts/sql/x.sql')
     process.exit(1)
