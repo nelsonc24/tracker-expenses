@@ -59,6 +59,8 @@ export interface IngestResult {
   skipped: SkippedTransaction[]
   /** The rows that were written (needed by the upload route's response). */
   insertedRows: Array<Record<string, unknown>>
+  /** Transfers paired between the user's accounts after this import. */
+  transfersPaired?: number
 }
 
 export interface IngestFileInfo {

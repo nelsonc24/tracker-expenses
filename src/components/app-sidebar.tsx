@@ -19,6 +19,7 @@ import {
   Bot,
   FileText,
   Car,
+  ArrowLeftRight,
   PiggyBank,
 } from 'lucide-react'
 import Link from 'next/link'
@@ -49,6 +50,7 @@ const navigation = [
   { name: 'Dashboard', href: '/dashboard', icon: Home },
   { name: 'Transactions', href: '/transactions', icon: BarChart3 },
   { name: 'Accounts', href: '/accounts', icon: CreditCard },
+  { name: 'Transfers', href: '/transfers', icon: ArrowLeftRight },
   { name: 'Debts', href: '/debts', icon: CreditCardIcon },
   { name: 'Goals', href: '/goals', icon: Sparkles },
   { name: 'Categories', href: '/categories', icon: FolderOpen },

@@ -163,11 +163,11 @@ Build the tests before changing behaviour, so every later fix is proven.
 - [ ] **Single source of truth:** a transfer is `isTransfer = true`. Category "Transfers" ⇔ `isTransfer`, kept in sync in the PATCH, bulk and rule paths.
 - [ ] **Shared `excludeTransfers()` Drizzle condition**, applied to every summing query listed in RC5. Add a test that greps or enumerates the analytics routes so new ones can't regress.
   - Also stop `calculateBudgetSpending` from `abs()`-ing credits.
-- [ ] **Auto-pairing service** `src/lib/transfers/match.ts`, run after every import (and on demand):
+- [x] **Auto-pairing service** `src/lib/transfers/match.ts` + `server.ts`, run after every import (and on demand from the Transfers page). *Done 2026-12-06; details below.*
   - Candidates: opposite sign, equal absolute amount (±$0.01), date ±3 days, a different account of the **same user**. Reuse the scoring in `link-transfers-dialog.tsx:71-135`, server-side.
   - Confident unique match: set `transferPairId` on both legs and set `isTransfer`. Ambiguous match: queue it.
   - Card payments: a bank debit matching a credit-account credit forms a pair.
-- [ ] **Unmatched transfers inbox** for legs flagged as transfers with no partner, and for unflagged rows that look like transfers. The user can:
+- [x] **Unmatched transfers inbox** (`/transfers`; "create the missing leg" not built: import that account's statement instead) for legs flagged as transfers with no partner, and for unflagged rows that look like transfers. The user can:
   - link to an existing row
   - create the missing leg in an own account
   - mark as an **external transfer** (it really left your money: counts as expense/income, or as a "transfer out" category)
@@ -179,9 +179,9 @@ Build the tests before changing behaviour, so every later fix is proven.
 - [ ] **Manual transfer ↔ import:**
   - The transfer route writes a dedup fingerprint (account, date, amount).
   - On import, a row that matches an existing unimported leg of a manual transfer **adopts** it: it updates the description and bank ID instead of inserting a new row.
-- [ ] **Leg integrity:** deleting or editing one leg updates its pair, or asks the user (`transactions/[id]/route.ts`).
-- [ ] Fix `link-transfers` to require equal amounts and to search the DB, not just loaded rows.
-- [ ] Fix `scripts/fix-transfer-transactions.ts` to use the real category name ("Transfers").
+- [~] **Leg integrity:** deleting a leg now frees its partner for re-pairing. Editing one leg does not update its pair yet (`transactions/[id]/route.ts`).
+- [x] Fix `link-transfers` to require equal amounts *(done)*. The Transfers page links using the database. The old dialog still only searches the rows already loaded.
+- [x] Fix `scripts/fix-transfer-transactions.ts` to use the real category name ("Transfers").
 
 ### Phase 4 — Parsing hardening (RC7, RC9) (≈2 days)
 - [ ] `cleanAmount`:
@@ -229,3 +229,28 @@ Build the tests before changing behaviour, so every later fix is proven.
 | 2. Banks and file types | UBank, CommBank, Latitude Financial Services, **MyCard**, **Nissan Financial Services**; CSV and PDF statements | Fixture priority: UBank CSV, CommBank CSV, Latitude PDF/CSV, MyCard, Nissan. **Gap:** MyCard and Nissan Financial Services have no parser today. Nissan appears only as a CommBank direct-debit description. Add to Phase 4: a MyCard statement parser (credit account) and a Nissan Financial Services statement parser (loan account, liability). The Nissan direct debit from CommBank is then paired as a **loan repayment transfer**, linked to the existing Debts module, and split into principal and interest when the statement provides it. |
 | 3. Money sent to accounts not tracked | User used to type "transfer" or mark it manually; **now enters no description** | Description regex can't be relied on. Phase 3 changes: (a) a transfer to **own** accounts is detected by **amount/date pairing**, not text; (b) an unpaired outgoing payment to someone else (PayID, Osko, BSB transfer) is treated as **money out**: it counts as spending under a new default category **"Payments to people"**, shown as its own line in insights so it doesn't distort categories; (c) the "unmatched transfers" inbox only asks about ambiguous ones, such as a same-amount match with a third party. |
 | 4. Credit cards negative in net worth? | Yes | Liability accounts (credit card, MyCard, Latitude, Nissan loan) are stored and shown as negative balances. The account dialog enforces the sign by account type, and `getNetWorth` = assets + liabilities (liabilities already negative). |
+
+
+## Transfer auto-pairing: what was built (2026-12-06)
+
+- **Matching** (`src/lib/transfers/match.ts`, no database access):
+  - A pair is money out of one account and the same amount, to the cent, into a different account within 3 days.
+  - A pair is made only when it is clearly the best match for **both** sides: the only candidate, or strictly closer in date. A transfer-like description only breaks a tie. Anything else is listed for the user.
+  - Text is not required, because the owner no longer types descriptions. Credit card repayments (bank debit ↔ card credit) pair the same way.
+- **When it runs:** after every import (`importTransactions`; it never fails the import), and from the **Find pairs now** button.
+- **New column `transactions.transfer_match`:**
+  - `auto`: paired automatically
+  - `manual`: linked by the user
+  - `external`: real money in or out; never auto-paired again
+  - `untracked`: a transfer to an own account that isn't in the app
+  - Apply with `pnpm db:apply prod scripts/sql/2026-12-transfer-pairing.sql`.
+- **Transfers page** (`/transfers`):
+  - **Pick the match:** for ties.
+  - **No match found:** rows flagged as transfers by their description with no partner. Bulk actions: count as money in/out, or keep as a transfer.
+  - **Paired automatically:** recent pairs, each with Unpair.
+- **Not yet:**
+  - "Payments to people" default category
+  - consistent `excludeTransfers()` in every analytics query (the main summaries already exclude `isTransfer`)
+  - narrowing the description regex
+  - adopting manual transfers on import
+  - keeping a pair consistent when one leg is edited
