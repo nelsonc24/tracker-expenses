@@ -57,6 +57,8 @@ export interface ImportHooks {
   notify?: NotifyFn
   /** Replaces the Gemini call that suggests categories for uncategorised rows. */
   generateCategorySuggestions?: GenerateSuggestions
+  /** Pairs transfers between the user's accounts after the insert. Defaults to the real one with the real store. */
+  autoPairTransfers?: (userId: string) => Promise<{ paired: number }>
 }
 
 // Loaded lazily so the import pipeline doesn't pull in the email/Telegram clients until needed
@@ -171,6 +173,20 @@ export async function importTransactions(
 
   const needsReview = rows.filter(r => r.needsReview).length
 
+  // Pair transfers between the user's own accounts now that both legs may be in.
+  // Never fails the import: pairing can be run again from the Transfers page.
+  let transfersPaired = 0
+  const autoPair =
+    hooks.autoPairTransfers ??
+    (store === drizzleStore ? async (u: string) => (await import('@/lib/transfers/server')).autoPairTransfers(u) : null)
+  if (autoPair && rows.length > 0) {
+    try {
+      transfersPaired = (await autoPair(userId)).paired
+    } catch (error) {
+      console.error('Transfer auto-pairing after import failed:', error)
+    }
+  }
+
   const sessionId = await store.createImportSession({
     ...sessionBase,
     status: 'completed',
@@ -191,6 +207,7 @@ export async function importTransactions(
     totalProcessed: transactions.length,
     skipped,
     insertedRows: rows as unknown as Array<Record<string, unknown>>,
+    transfersPaired,
   }
 }
 

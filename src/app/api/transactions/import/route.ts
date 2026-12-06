@@ -38,7 +38,8 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: `Successfully imported ${result.inserted} transactions${result.duplicates > 0 ? `, skipped ${result.duplicates} duplicates` : ''}`,
+      message: `Successfully imported ${result.inserted} transactions${result.duplicates > 0 ? `, skipped ${result.duplicates} duplicates` : ''}${result.transfersPaired ? `, paired ${result.transfersPaired} transfers between your accounts` : ''}`,
+      transfersPaired: result.transfersPaired ?? 0,
       importedCount: result.inserted,
       skippedCount: result.duplicates,
       totalProcessed: result.totalProcessed,

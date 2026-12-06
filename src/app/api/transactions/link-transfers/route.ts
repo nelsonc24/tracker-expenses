@@ -118,7 +118,7 @@ export async function POST(request: NextRequest) {
     // Update both transactions with the transfer pair ID
     await db
       .update(transactions)
-      .set({ transferPairId })
+      .set({ transferPairId, transferMatch: 'manual' })
       .where(
         or(
           eq(transactions.id, validatedData.transactionId1),

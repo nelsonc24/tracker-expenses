@@ -182,3 +182,35 @@ describe('import summary notification', () => {
     vi.restoreAllMocks()
   })
 })
+
+describe('transfer auto-pairing after import', () => {
+  const rows = [{ date: '2025-09-01', description: 'Weekly shop', amount: -80, category: 'Groceries' }]
+
+  test('runs after the insert and reports how many were paired', async () => {
+    const { store } = createMemoryStore()
+    const autoPairTransfers = vi.fn().mockResolvedValue({ paired: 3 })
+    const result = await ingest(params(json(rows)), store, { notify: vi.fn(), autoPairTransfers })
+    expect(autoPairTransfers).toHaveBeenCalledWith('user_1')
+    expect(result.transfersPaired).toBe(3)
+  })
+
+  test('a pairing failure never fails the import', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { store, transactions } = createMemoryStore()
+    const result = await ingest(params(json(rows)), store, {
+      notify: vi.fn(),
+      autoPairTransfers: vi.fn().mockRejectedValue(new Error('db down')),
+    })
+    expect(result.inserted).toBe(1)
+    expect(result.transfersPaired).toBe(0)
+    expect(transactions).toHaveLength(1)
+    consoleError.mockRestore()
+  })
+
+  test('nothing inserted, nothing to pair', async () => {
+    const { store } = createMemoryStore()
+    const autoPairTransfers = vi.fn().mockResolvedValue({ paired: 0 })
+    await ingest(params(json([])), store, { notify: vi.fn(), autoPairTransfers }).catch(() => {})
+    expect(autoPairTransfers).not.toHaveBeenCalled()
+  })
+})

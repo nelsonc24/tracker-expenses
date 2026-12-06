@@ -228,6 +228,10 @@ export const transactions = pgTable('transactions', {
   billId: uuid('bill_id').references(() => bills.id, { onDelete: 'set null' }),
   isTransfer: boolean('is_transfer').default(false).notNull(), // Mark income transactions as transfers between accounts
   transferPairId: uuid('transfer_pair_id'), // UUID linking two transfer transactions together
+  // How the transfer decision was made: 'auto' (paired by amount and date), 'manual' (linked by the user),
+  // 'external' (money really left or arrived: never auto-pair, counts as spending/income), 'untracked'
+  // (a transfer to an own account that isn't in the app). Null = not decided yet.
+  transferMatch: text('transfer_match'),
   taxDeductible: boolean('tax_deductible').default(false).notNull(), // Australian tax deduction flag
   needsReview: boolean('needs_review').default(false).notNull(), // Import was unsure (low-confidence category, AI balance mismatch, possible duplicate)
   taxCategory: text('tax_category'), // ATO deduction category: 'work_from_home'|'vehicle_travel'|'tools_equipment'|'phone_internet'|'self_education'|'clothing_uniform'|'professional_fees'|'other_work'|'investment'

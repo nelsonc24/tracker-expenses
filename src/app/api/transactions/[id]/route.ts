@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@clerk/nextjs/server'
 import { db } from '@/db'
+import { releasePartner } from '@/lib/transfers/server'
 import { transactions, categories, accounts } from '@/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
@@ -279,6 +280,10 @@ export async function DELETE(
         { status: 404 }
       )
     }
+
+    // The other leg of a transfer goes back to undecided, so it can be paired again
+    const pairId = existingTransaction[0].transferPairId
+    if (pairId) await releasePartner(userId, pairId, transactionId)
 
     // Delete the transaction
     await db
