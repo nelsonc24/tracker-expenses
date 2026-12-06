@@ -12,7 +12,7 @@
 import { spawnSync } from 'node:child_process'
 import { loadEnv } from './lib/load-env'
 
-const [envArg, command, ...args] = process.argv.slice(2)
+const [envArg, command, ...args] = process.argv.slice(2).filter((a, i) => !(i === 0 && a === '--')) // pnpm passes a literal --
 if (!envArg || !command) {
   console.error('Usage: npm run with-env -- <env|file> <command> [args...]')
   process.exit(1)
