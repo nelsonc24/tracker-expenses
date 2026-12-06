@@ -3,13 +3,22 @@ import { auth } from '@clerk/nextjs/server'
 import { and, asc, eq } from 'drizzle-orm'
 import { db } from '@/db'
 import { rideshareWeeks } from '@/db/schema'
-import { pdfToPages } from '@/lib/rideshare/pdf-lines'
+import { z } from 'zod'
+import { pdfToPages, type PdfPage } from '@/lib/rideshare/pdf-lines'
 import { parseUberStatement, type UberWeek } from '@/lib/rideshare/uber-statement'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
 
 const MAX_BYTES = 20 * 1024 * 1024
+
+// Pages already read by /api/rideshare/weeks/extract (how the browser sends big PDFs)
+const pagesSchema = z.object({
+  pages: z
+    .array(z.array(z.object({ y: z.number(), cells: z.array(z.object({ x: z.number(), text: z.string().max(2000) })).max(200) })).max(500))
+    .min(1)
+    .max(3000),
+})
 
 export async function GET() {
   const { userId } = await auth()
@@ -61,7 +70,8 @@ function weekValues(w: UberWeek) {
 }
 
 /**
- * Import Uber weekly statement PDFs (multipart field "file", one or more).
+ * Import Uber weekly statements, either as PDFs (multipart field "file", one or
+ * more) or, for big files, as JSON `{ pages }` already read by the extract route.
  * Weeks already imported are updated; a full week replaces a partial one, but
  * a partial statement never overwrites a full week.
  */
@@ -70,17 +80,23 @@ export async function POST(request: NextRequest) {
     const { userId } = await auth()
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
-    const form = await request.formData()
-    const files = form.getAll('file').filter((f): f is File => f instanceof File)
-    if (files.length === 0) return NextResponse.json({ error: 'No file uploaded' }, { status: 400 })
+    let pages: PdfPage[] = []
+    if (request.headers.get('content-type')?.includes('application/json')) {
+      const parsed = pagesSchema.safeParse(await request.json())
+      if (!parsed.success) return NextResponse.json({ error: 'Invalid statement pages' }, { status: 400 })
+      pages = parsed.data.pages
+    } else {
+      const form = await request.formData()
+      const files = form.getAll('file').filter((f): f is File => f instanceof File)
+      if (files.length === 0) return NextResponse.json({ error: 'No file uploaded' }, { status: 400 })
 
-    const pages = []
-    for (const file of files) {
-      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-        return NextResponse.json({ error: `${file.name} is not a PDF` }, { status: 400 })
+      for (const file of files) {
+        if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+          return NextResponse.json({ error: `${file.name} is not a PDF` }, { status: 400 })
+        }
+        if (file.size > MAX_BYTES) return NextResponse.json({ error: `${file.name} is larger than 20 MB` }, { status: 400 })
+        pages.push(...(await pdfToPages(Buffer.from(await file.arrayBuffer()))))
       }
-      if (file.size > MAX_BYTES) return NextResponse.json({ error: `${file.name} is larger than 20 MB` }, { status: 400 })
-      pages.push(...(await pdfToPages(Buffer.from(await file.arrayBuffer()))))
     }
 
     const result = parseUberStatement(pages)
