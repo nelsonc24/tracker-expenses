@@ -13,6 +13,7 @@ import { FuelDialog, type FuelLog } from '@/components/rideshare/fuel-dialog'
 import { CarCostsCard, type CarCost } from '@/components/rideshare/car-costs-card'
 import { LogbookCard, type LogbookSummary, type Shift } from '@/components/rideshare/logbook-card'
 import { BasCard } from '@/components/rideshare/bas-card'
+import { extractStatementPages, readJson } from '@/components/rideshare/statement-upload'
 
 interface PeriodSummary {
   period: string
@@ -99,6 +100,7 @@ export default function RidesharePage() {
   const [showDismissed, setShowDismissed] = useState(false)
   const [importing, setImporting] = useState(false)
   const [basKey, setBasKey] = useState(0)
+  const [importProgress, setImportProgress] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
@@ -150,10 +152,17 @@ export default function RidesharePage() {
   async function importStatements(files: FileList) {
     setImporting(true)
     try {
-      const form = new FormData()
-      for (const f of Array.from(files)) form.append('file', f)
-      const res = await fetch('/api/rideshare/weeks', { method: 'POST', body: form })
-      const body = await res.json()
+      // Big merged PDFs are split in the browser and read part by part (Vercel's upload limit)
+      const pages = await extractStatementPages(Array.from(files), (done, total) => {
+        if (total > 1) setImportProgress(`Reading part ${Math.min(done + 1, total)} of ${total}…`)
+      })
+      setImportProgress('Saving weeks…')
+      const res = await fetch('/api/rideshare/weeks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pages }),
+      })
+      const body = await readJson(res)
       if (!res.ok) throw new Error(body.error || 'Import failed')
       const parts = [`${body.created} new week${body.created === 1 ? '' : 's'}`, `${body.updated} updated`]
       if (body.duplicatePagesSkipped) parts.push(`${body.duplicatePagesSkipped} repeated pages skipped`)
@@ -166,6 +175,7 @@ export default function RidesharePage() {
       toast.error(e instanceof Error ? e.message : 'Import failed')
     } finally {
       setImporting(false)
+      setImportProgress(null)
     }
   }
 
@@ -212,7 +222,7 @@ export default function RidesharePage() {
             }}
           />
           <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={importing}>
-            <Upload className="mr-2 h-4 w-4" /> {importing ? 'Reading statements…' : 'Import Uber statements'}
+            <Upload className="mr-2 h-4 w-4" /> {importing ? importProgress ?? 'Reading statements…' : 'Import Uber statements'}
           </Button>
           <Button onClick={() => { setEditing(null); setFuelOpen(true) }} disabled={!vehicle}>
             <Plus className="mr-2 h-4 w-4" /> Add fill-up
