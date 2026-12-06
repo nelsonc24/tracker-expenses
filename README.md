@@ -101,6 +101,17 @@ Workflow when you change `src/db/schema.ts`:
    ```
 6. Deploy the code **after** the columns exist (the app selects new columns, so deploying first causes errors).
 
+**Shortcut for steps 4–5 (no `psql` needed, works on Windows too).** Save the re-runnable SQL under `scripts/sql/`, then name the env file to use (`prod` means `.env.prod`, `local` means `.env.local`; a path works too):
+```bash
+npm run db:apply -- prod scripts/sql/2026-12-balance-and-rideshare.sql
+```
+It prints the database host it is about to change (never the password), runs every statement in one transaction (all or nothing), and is safe to run again. To run any other command against a chosen env file:
+```bash
+npm run with-env -- prod tsx scripts/reconcile-accounts.ts
+npm run with-env -- staging drizzle-kit studio
+```
+`npm run db:studio:prod` and `npm run reconcile:prod` are ready-made versions of these for `.env.prod`. To target another environment, change `prod` to the suffix of its env file.
+
 Check which database you are pointing at before step 4. `.env.local` / `.env.vercel` use the `ep-blue-pine` Neon host; `.env.prod` uses a different one (`ep-quiet-block`). Never run migrations from another project folder (e.g. `expenses-tracker`): it has a different migration history.
 
 Common errors:

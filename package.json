@@ -13,7 +13,11 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "with-env": "tsx scripts/with-env.ts",
+    "db:apply": "tsx scripts/apply-sql.ts",
+    "db:studio:prod": "tsx scripts/with-env.ts prod drizzle-kit studio",
+    "reconcile:prod": "tsx scripts/with-env.ts prod tsx scripts/reconcile-accounts.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^3.0.33",
