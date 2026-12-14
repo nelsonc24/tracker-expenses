@@ -248,8 +248,13 @@ Build the tests before changing behaviour, so every later fix is proven.
   - **Pick the match:** for ties.
   - **No match found:** rows flagged as transfers by their description with no partner. Bulk actions: count as money in/out, or keep as a transfer.
   - **Paired automatically:** recent pairs, each with Unpair.
+- **Payments to people** (2026-12-14, `src/lib/transfers/people.ts`):
+  - Unpaired rows flagged as transfers only by their wording (PayID, Osko, "Fast Transfer from …", "Transfer to …") count as spending again, under **Payments to people** (money out), or as income, under **Money from people** (money in).
+  - Unpaired rows that mention another of the user's accounts (e.g. "Transfer to Ubank …" on a CommBank row) stay transfers. They wait for that statement and show under "Waiting for the other account".
+  - These rows stay undecided, so they still pair if the other leg is imported later; they then move to **Transfers**.
+  - Categories are created when first needed. They only replace an empty or generic category, so a category chosen by a user rule (e.g. Rent) is kept.
+  - "Find pairs now" applies this to rows imported earlier.
 - **Not yet:**
-  - "Payments to people" default category
   - consistent `excludeTransfers()` in every analytics query (the main summaries already exclude `isTransfer`)
   - narrowing the description regex
   - adopting manual transfers on import
