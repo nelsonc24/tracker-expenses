@@ -12,6 +12,10 @@ describe('isFuelPurchase', () => {
     ['CALTEX WOOLWORTHS SEVEN HILLS', null],
     ['UNITED 1234 RIVERSTONE', null],
     ['METRO PETROLEUM ROUSE HILL', null],
+    ['Metco Petroleum Fairfield', null],
+    ['Dayef Petroleum (Heidelberg)', null],
+    ['Costco Fuel (Epping)', null],
+    ['Shell Reddy Express (Mill Park)', null],
   ])('%s is fuel', (description, merchant) => {
     expect(isFuelPurchase({ description, merchant, amount: -65.4 })).toBe(true)
   })
@@ -22,8 +26,15 @@ describe('isFuelPurchase', () => {
     ['Temporary Fuel Surcharge'],
     ['BPAY LATITUDE FINANCIAL'],
     ['Shellharbour Council rates'],
+    ['Transfer to Ubank CommBank app for Petrol'],
+    ['Transfer to A Person PayID Phone from CommBank app petrol money'],
+    ['Fast Transfer to friend fuel'],
   ])('%s is not fuel', description => {
     expect(isFuelPurchase({ description, amount: -50 })).toBe(false)
+  })
+
+  test('a transfer between own accounts is never a fuel purchase', () => {
+    expect(isFuelPurchase({ description: 'BP Bundoora', amount: -60, isTransfer: true })).toBe(false)
   })
 
   test('money coming in is never a fuel purchase', () => {

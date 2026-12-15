@@ -49,7 +49,7 @@ interface Summary {
 
 interface FuelResponse {
   vehicle: Vehicle | null
-  sync: { created: number; linked: number }
+  sync: { created: number; linked: number; removed: number; beforeStart: number }
   logs: FuelLog[]
   stats: {
     totalSpent: number
@@ -118,6 +118,8 @@ export default function RidesharePage() {
       setLogbook(await l.json())
       const added = fuelData.sync.created + fuelData.sync.linked + costData.sync.created
       if (added > 0) toast.success(`${added} car purchase${added === 1 ? '' : 's'} added from your bank transactions`)
+      const removed = fuelData.sync.removed
+      if (removed > 0) toast.info(`${removed} transfer${removed === 1 ? ' was' : 's were'} taken out of the fuel log: money sent to a person or account is not fuel`)
     } catch {
       toast.error('Could not load rideshare data')
     } finally {
@@ -338,6 +340,15 @@ export default function RidesharePage() {
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
                 {fuel.stats.fillsMissingDetails} fill-ups need the odometer and litres (for fuel use and cost per km), and{' '}
                 {fuel.stats.missingReceipts} have no receipt. Tap a fill-up to add them.
+              </p>
+            )}
+
+            {fuel.sync.beforeStart > 0 && vehicle.startDate && (
+              <p className="flex items-start gap-2 rounded-md bg-muted/60 p-3 text-xs text-muted-foreground">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                {fuel.sync.beforeStart} fuel purchase{fuel.sync.beforeStart === 1 ? ' is' : 's are'} from before{' '}
+                {dayLabel(vehicle.startDate)}, the day you started driving, so {fuel.sync.beforeStart === 1 ? 'it is' : 'they are'} not
+                in the fuel log. If you started earlier, change the start date in Car settings.
               </p>
             )}
 

@@ -17,6 +17,7 @@ const FUEL_MERCHANTS = [
   /\bunited petrol/,
   /\bunited\s+\d/, // "UNITED 1234 SUBURB"
   /\bmetro (?:petroleum|fuel)/,
+  /\bpetroleum\b/, // independent stations, e.g. "Metco Petroleum"
   /\bliberty (?:oil|petrol|service)/,
   /\bpuma (?:energy|petrol)/,
   /\beg (?:fuel|group|australia)\b/,
@@ -30,12 +31,28 @@ const FUEL_MERCHANTS = [
   /\bservice station\b|\bservo\b/,
 ]
 
-// "Fuel" in these is not a purchase at the pump.
-const NOT_FUEL = [/fuel surcharge/, /\buber\b/, /refund/]
+// "Fuel" in these is not a purchase at the pump. Money sent to a person or to
+// another account is never fuel, even when its note says "petrol".
+const NOT_FUEL = [
+  /fuel surcharge/,
+  /\buber\b/,
+  /refund/,
+  /\btransfer (?:to|from)\b/,
+  /\bpayid\b/,
+  /\bosko\b/,
+  /\bbpay\b/,
+  /\bdirect debit\b/,
+]
 
 /** Does a bank transaction look like buying fuel? Only spending (negative) rows. */
-export function isFuelPurchase(tx: { description: string; merchant?: string | null; amount: number | string }): boolean {
+export function isFuelPurchase(tx: {
+  description: string
+  merchant?: string | null
+  amount: number | string
+  isTransfer?: boolean | null
+}): boolean {
   if (Number(tx.amount) >= 0) return false
+  if (tx.isTransfer) return false
   const text = `${tx.description} ${tx.merchant ?? ''}`.toLowerCase()
   if (NOT_FUEL.some(re => re.test(text))) return false
   return FUEL_MERCHANTS.some(re => re.test(text))

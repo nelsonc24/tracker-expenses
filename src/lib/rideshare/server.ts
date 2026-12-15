@@ -1,6 +1,6 @@
 // Database side of the rideshare module (vehicle, fuel and car-cost sync).
 
-import { and, desc, eq, gte, isNull, lt, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm'
 import { db } from '@/db'
 import { fuelLogs, transactions, vehicleCosts, vehicles } from '@/db/schema'
 import { classifyCarCost } from './car-costs'
@@ -26,19 +26,11 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10)
  * A purchase that was already typed in by hand (same amount, ±2 days) is linked
  * to that entry instead of creating a second one.
  */
-export async function syncFuelFromTransactions(userId: string): Promise<{ created: number; linked: number }> {
+export async function syncFuelFromTransactions(userId: string): Promise<FuelSyncResult> {
   const vehicle = await getActiveVehicle(userId)
-  if (!vehicle) return { created: 0, linked: 0 }
+  if (!vehicle) return { created: 0, linked: 0, removed: 0, beforeStart: 0 }
 
-  const conditions = [
-    eq(transactions.userId, userId),
-    lt(transactions.amount, '0'),
-    isNull(fuelLogs.id),
-    sql`${transactions.status} <> 'cancelled'`,
-  ]
-  if (vehicle.startDate) {
-    conditions.push(gte(transactions.transactionDate, new Date(`${vehicle.startDate}T00:00:00Z`)))
-  }
+  const removed = await dismissNonFuelBankEntries(userId)
 
   const candidates = await db
     .select({
@@ -46,14 +38,25 @@ export async function syncFuelFromTransactions(userId: string): Promise<{ create
       description: transactions.description,
       merchant: transactions.merchant,
       amount: transactions.amount,
+      isTransfer: transactions.isTransfer,
       transactionDate: transactions.transactionDate,
     })
     .from(transactions)
     .leftJoin(fuelLogs, eq(fuelLogs.transactionId, transactions.id))
-    .where(and(...conditions))
+    .where(and(
+      eq(transactions.userId, userId),
+      lt(transactions.amount, '0'),
+      isNull(fuelLogs.id),
+      sql`${transactions.status} <> 'cancelled'`,
+    ))
 
-  const fuel = candidates.filter(isFuelPurchase)
-  if (fuel.length === 0) return { created: 0, linked: 0 }
+  // Purchases before the day you started driving are private, so they stay
+  // out; the count lets the page say so instead of looking out of date.
+  const start = vehicle.startDate ? new Date(`${vehicle.startDate}T00:00:00Z`) : null
+  const allFuel = candidates.filter(isFuelPurchase)
+  const fuel = start ? allFuel.filter(tx => tx.transactionDate >= start) : allFuel
+  const beforeStart = allFuel.length - fuel.length
+  if (fuel.length === 0) return { created: 0, linked: 0, removed, beforeStart }
 
   // Hand-typed entries not yet tied to a bank row
   const unlinkedManual = await db
@@ -94,7 +97,48 @@ export async function syncFuelFromTransactions(userId: string): Promise<{ create
       .returning({ id: fuelLogs.id })
     created += inserted.length
   }
-  return { created, linked }
+  return { created, linked, removed, beforeStart }
+}
+
+export interface FuelSyncResult {
+  created: number // new entries from bank rows
+  linked: number // bank rows tied to an entry typed in by hand
+  removed: number // entries made earlier from rows that are not fuel after all
+  beforeStart: number // fuel purchases before the car's start date, left out
+}
+
+/**
+ * Entries made automatically from a bank row that is no longer counted as fuel
+ * (e.g. a transfer whose note said "petrol", from before detection skipped
+ * those). They are dismissed, not deleted, so they never come back. Entries the
+ * user filled in (litres, odometer or a receipt) are left alone.
+ */
+async function dismissNonFuelBankEntries(userId: string): Promise<number> {
+  const rows = await db
+    .select({
+      id: fuelLogs.id,
+      description: transactions.description,
+      merchant: transactions.merchant,
+      amount: transactions.amount,
+      isTransfer: transactions.isTransfer,
+    })
+    .from(fuelLogs)
+    .innerJoin(transactions, eq(fuelLogs.transactionId, transactions.id))
+    .where(and(
+      eq(fuelLogs.userId, userId),
+      eq(fuelLogs.source, 'bank'),
+      eq(fuelLogs.status, 'active'),
+      isNull(fuelLogs.litres),
+      isNull(fuelLogs.odometer),
+      isNull(fuelLogs.receiptId),
+    ))
+  const wrong = rows.filter(r => !isFuelPurchase(r)).map(r => r.id)
+  if (wrong.length === 0) return 0
+  await db
+    .update(fuelLogs)
+    .set({ status: 'dismissed', updatedAt: new Date() })
+    .where(and(eq(fuelLogs.userId, userId), inArray(fuelLogs.id, wrong)))
+  return wrong.length
 }
 
 /**
