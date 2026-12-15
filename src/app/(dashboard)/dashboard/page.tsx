@@ -39,6 +39,7 @@ import {
   getDebtsSummary
 } from '@/lib/db-utils'
 import { redirect } from 'next/navigation'
+import { isCountedInTotals } from '@/lib/transfers/counted'
 
 async function getDashboardData(userId: string) {
   // Get current date ranges
@@ -104,8 +105,8 @@ async function getDashboardData(userId: string) {
   last30DaysTransactions.forEach(({ transaction }) => {
     const date = transaction.transactionDate.toISOString().split('T')[0]
     const amount = parseFloat(transaction.amount)
-    // Only count expenses (negative amounts)
-    if (amount < 0) {
+    // Only count expenses (negative amounts), never transfers between own accounts
+    if (amount < 0 && isCountedInTotals(transaction)) {
       const expense = Math.abs(amount)
       dailySpending.set(date, (dailySpending.get(date) || 0) + expense)
     }

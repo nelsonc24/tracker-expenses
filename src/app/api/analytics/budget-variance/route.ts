@@ -3,6 +3,8 @@ import { auth } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { budgets, transactions, categories } from '@/db/schema'
 import { eq, and, gte, lte, desc } from 'drizzle-orm'
+import { countedInTotals } from '@/lib/transfers/exclude'
+import { budgetSpent, totalSpending } from '@/lib/transfers/counted'
 
 export async function GET(request: NextRequest) {
   try {
@@ -67,7 +69,8 @@ export async function GET(request: NextRequest) {
         const transactionConditions = [
           eq(transactions.userId, userId),
           gte(transactions.transactionDate, startDate),
-          lte(transactions.transactionDate, endDate)
+          lte(transactions.transactionDate, endDate),
+          countedInTotals()
         ]
 
         // If budget has specific categories, filter by them
@@ -125,10 +128,13 @@ export async function GET(request: NextRequest) {
           }
         }
 
-        // Calculate actual spending (expenses only, so negative amounts)
-        const actualSpent = categoryTransactions
-          .filter(t => parseFloat(t.amount) < 0)
-          .reduce((sum, t) => sum + Math.abs(parseFloat(t.amount)), 0)
+        // A budget for named categories counts refunds in those categories
+        // against the spending; a budget for everything counts only money out
+        // (otherwise income would cancel it).
+        const hasCategories = !!budget.categoryIds && budget.categoryIds.length > 0
+        const actualSpent = hasCategories
+          ? budgetSpent(categoryTransactions)
+          : totalSpending(categoryTransactions)
 
         // Calculate budget amount for the period
         const budgetAmount = parseFloat(budget.amount)

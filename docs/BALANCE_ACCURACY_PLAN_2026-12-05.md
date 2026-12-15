@@ -161,8 +161,8 @@ Build the tests before changing behaviour, so every later fix is proven.
 
 ### Phase 3 — Transfers done properly (RC2, RC3, RC4, RC5) (≈4–5 days)
 - [ ] **Single source of truth:** a transfer is `isTransfer = true`. Category "Transfers" ⇔ `isTransfer`, kept in sync in the PATCH, bulk and rule paths.
-- [ ] **Shared `excludeTransfers()` Drizzle condition**, applied to every summing query listed in RC5. Add a test that greps or enumerates the analytics routes so new ones can't regress.
-  - Also stop `calculateBudgetSpending` from `abs()`-ing credits.
+- [x] **Shared `excludeTransfers()` Drizzle condition**, applied to every summing query listed in RC5. Add a test that greps or enumerates the analytics routes so new ones can't regress. *Done 2026-12-15; details below.*
+  - Also stop `calculateBudgetSpending` from `abs()`-ing credits. *(done: refunds now lower budget spending)*
 - [x] **Auto-pairing service** `src/lib/transfers/match.ts` + `server.ts`, run after every import (and on demand from the Transfers page). *Done 2026-12-06; details below.*
   - Candidates: opposite sign, equal absolute amount (±$0.01), date ±3 days, a different account of the **same user**. Reuse the scoring in `link-transfers-dialog.tsx:71-135`, server-side.
   - Confident unique match: set `transferPairId` on both legs and set `isTransfer`. Ambiguous match: queue it.
@@ -255,7 +255,24 @@ Build the tests before changing behaviour, so every later fix is proven.
   - Categories are created when first needed. They only replace an empty or generic category, so a category chosen by a user rule (e.g. Rent) is kept.
   - "Find pairs now" applies this to rows imported earlier.
 - **Not yet:**
-  - consistent `excludeTransfers()` in every analytics query (the main summaries already exclude `isTransfer`)
   - narrowing the description regex
   - adopting manual transfers on import
   - keeping a pair consistent when one leg is edited
+
+## Transfers left out of every total (2026-12-15)
+
+- **One rule** for what counts as income or spending: not a transfer between own accounts, and not cancelled.
+  - SQL: `countedInTotals()` (and `excludeTransfers()`, `countedAmount()`) in `src/lib/transfers/exclude.ts`.
+  - Rows already loaded, client or server: `isCountedInTotals()`, `totalSpending()` and `budgetSpent()` in `src/lib/transfers/counted.ts`.
+- **Now applied to** everything RC5 listed as unfiltered:
+  - the Analytics page (monthly income and spending, categories, top merchants, weekly trend, summary) and its merchant drill-down
+  - predictive analytics, budget variance, category stats, the category transaction drill-down
+  - activity analytics (overview and single activity)
+  - the dashboard 7-day spending trend
+  - budget progress on the Budgets page, and `calculateBudgetSpending` (used by chat)
+  - the places that already skipped transfers now use the same helper, so they also skip cancelled rows
+- **Budget spending:** a refund in a budget's categories now lowers what was spent (never below $0). Before, `calculateBudgetSpending` added refunds to spending and the Budgets page ignored them. A budget with no categories still counts only money out, so income doesn't cancel it.
+- **Category stats:** the Transfers category still shows how many transactions it has, but its total is $0.
+- **Guard test** (`tests/transfer-exclusion.test.ts`): every route under `src/app/api/analytics/`, plus the dashboard, budgets, mobile and activity analytics files, must use the shared rule.
+- `/api/transactions` now also returns each row's `status`.
+

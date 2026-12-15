@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { currentUser } from '@clerk/nextjs/server'
 import { getUserTransactions } from '@/lib/db-utils'
+import { isCountedInTotals } from '@/lib/transfers/counted'
 
 export async function GET(request: NextRequest) {
   try {
@@ -74,7 +75,7 @@ export async function GET(request: NextRequest) {
 
       // Only count expenses (negative amounts), not income, and exclude transfers
       const amount = parseFloat(transaction.amount)
-      if (amount < 0 && !transaction.isTransfer) {
+      if (amount < 0 && isCountedInTotals(transaction)) {
         const expense = Math.abs(amount)
         if (!spendingMap.has(key)) {
           spendingMap.set(key, { total: 0, categories: new Map() })

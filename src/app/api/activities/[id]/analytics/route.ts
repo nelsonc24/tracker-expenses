@@ -7,6 +7,7 @@ import {
   transactionActivities 
 } from '@/db/schema'
 import { eq, and, sum, count, gte, lte, desc } from 'drizzle-orm'
+import { countedInTotals } from '@/lib/transfers/exclude'
 
 interface Params {
   id: string
@@ -73,7 +74,8 @@ export async function GET(
         eq(transactionActivities.activityId, id),
         eq(transactions.userId, userId),
         gte(transactions.transactionDate, dateFrom),
-        lte(transactions.transactionDate, dateTo)
+        lte(transactions.transactionDate, dateTo),
+        countedInTotals()
       ))
 
     const totalSpent = Math.abs(parseFloat(spendingResult[0]?.totalSpent || '0'))
@@ -91,7 +93,8 @@ export async function GET(
         eq(transactionActivities.activityId, id),
         eq(transactions.userId, userId),
         gte(transactions.transactionDate, dateFrom),
-        lte(transactions.transactionDate, dateTo)
+        lte(transactions.transactionDate, dateTo),
+        countedInTotals()
       ))
       .orderBy(transactions.transactionDate)
 
@@ -120,7 +123,8 @@ export async function GET(
         eq(transactionActivities.activityId, id),
         eq(transactions.userId, userId),
         gte(transactions.transactionDate, dateFrom),
-        lte(transactions.transactionDate, dateTo)
+        lte(transactions.transactionDate, dateTo),
+        countedInTotals()
       ))
       .orderBy(desc(transactions.transactionDate))
       .limit(10)

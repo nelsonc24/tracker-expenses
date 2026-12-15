@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { currentUser } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { transactions } from '@/db/schema'
-import { eq, sql, and, gte, lte } from 'drizzle-orm'
+import { eq, sql, and, gte, lte, ne } from 'drizzle-orm'
+import { countedAmount } from '@/lib/transfers/exclude'
 
 export async function GET(request: NextRequest) {
   try {
@@ -46,6 +47,7 @@ export async function GET(request: NextRequest) {
       sql`${transactions.categoryId} IS NOT NULL`,
       ...(startDate ? [gte(transactions.transactionDate, startDate)] : []),
       ...(endDate ? [lte(transactions.transactionDate, endDate)] : []),
+      ne(transactions.status, 'cancelled'),
     ]
 
     // Get category statistics
@@ -53,7 +55,9 @@ export async function GET(request: NextRequest) {
       .select({
         categoryId: transactions.categoryId,
         transactionCount: sql<number>`count(*)`.as('transaction_count'),
-        totalAmount: sql<number>`sum(${transactions.amount})`.as('total_amount')
+        // Transfers between own accounts still show in their category's count,
+        // but never add to a total.
+        totalAmount: sql<number>`sum(${countedAmount()})`.as('total_amount')
       })
       .from(transactions)
       .where(and(...dateConditions))

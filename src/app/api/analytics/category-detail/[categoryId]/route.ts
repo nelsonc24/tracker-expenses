@@ -3,6 +3,7 @@ import { currentUser } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { transactions } from '@/db/schema'
 import { eq, and, gte, lte, desc } from 'drizzle-orm'
+import { countedInTotals } from '@/lib/transfers/exclude'
 
 export async function GET(
   request: NextRequest,
@@ -58,7 +59,7 @@ export async function GET(
           eq(transactions.categoryId, categoryId),
           gte(transactions.transactionDate, startDate),
           lte(transactions.transactionDate, endDate),
-          eq(transactions.isTransfer, false), // Exclude transfers
+          countedInTotals(), // Exclude transfers and cancelled rows
           eq(transactions.type, 'debit') // Only include expenses (debits), not income (credits)
         )
       )
