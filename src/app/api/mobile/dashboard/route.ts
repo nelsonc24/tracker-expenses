@@ -3,6 +3,7 @@ import { auth } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { transactions, accounts, budgets, goals } from '@/db/schema'
 import { eq, and, gte, desc, sql } from 'drizzle-orm'
+import { countedInTotals } from '@/lib/transfers/exclude'
 import { startOfMonth, endOfMonth, subMonths } from 'date-fns'
 import { getUserAccountsWithBalance } from '@/lib/db-utils'
 import { summariseAccounts } from '@/lib/account-balance'
@@ -33,7 +34,8 @@ export async function GET() {
       .from(transactions)
       .where(and(
         eq(transactions.userId, userId),
-        gte(transactions.transactionDate, monthStart)
+        gte(transactions.transactionDate, monthStart),
+        countedInTotals()
       ))
 
     // Calculate income, expenses

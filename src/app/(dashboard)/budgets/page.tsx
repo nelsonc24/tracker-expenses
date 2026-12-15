@@ -52,6 +52,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getCategoryIcon } from '@/lib/category-icons'
+import { budgetSpent } from '@/lib/transfers/counted'
 import { 
   DropdownMenu,
   DropdownMenuContent,
@@ -114,6 +115,8 @@ interface Transaction {
   account: string
   accountId: string | null
   type?: 'debit' | 'credit' | 'transfer'
+  isTransfer?: boolean
+  status?: string
   merchant: string
   reference: string
   receiptNumber?: string
@@ -316,22 +319,18 @@ export default function BudgetsPage() {
           // Get transactions for these categories in the budget period
           let spentAmount = 0
           if (budget.categoryIds.length > 0) {
+            const budgetRows: Transaction[] = []
             for (const categoryId of budget.categoryIds) {
               const apiUrl = `/api/transactions?categoryId=${categoryId}&startDate=${toLocalDateStr(budgetStart)}&endDate=${toLocalDateStr(budgetEnd)}`
               
               const spentResponse = await fetch(apiUrl)
               if (spentResponse.ok) {
-                const transactions = await spentResponse.json()
-                
-                const categorySpent = transactions.reduce((sum: number, t: Transaction) => {
-                  const amount = typeof t.amount === 'string' ? parseFloat(t.amount) : t.amount
-                  // Only count expenses (negative amounts = debits), skip credits/refunds
-                  return sum + (amount < 0 ? Math.abs(amount) : 0)
-                }, 0)
-                
-                spentAmount += categorySpent
+                budgetRows.push(...(await spentResponse.json()))
               }
             }
+            // Refunds in these categories lower the spending; transfers between
+            // own accounts and cancelled rows never count.
+            spentAmount = budgetSpent(budgetRows)
           }
 
           // Convert amount from decimal string to number
@@ -388,18 +387,14 @@ export default function BudgetsPage() {
       if (!categoryIds || categoryIds.length === 0) return 0
       const startStr = toLocalDateStr(new Date(periodStart))
       const endStr = toLocalDateStr(new Date(periodEnd))
-      let total = 0
+      const rows: Transaction[] = []
       for (const categoryId of categoryIds) {
         const res = await fetch(`/api/transactions?categoryId=${categoryId}&startDate=${startStr}&endDate=${endStr}`)
         if (res.ok) {
-          const txns: Transaction[] = await res.json()
-          total += txns.reduce((sum, t) => {
-            const amt = typeof t.amount === 'string' ? parseFloat(t.amount) : t.amount
-            return sum + (amt < 0 ? Math.abs(amt) : 0)
-          }, 0)
+          rows.push(...(await res.json()))
         }
       }
-      return total
+      return budgetSpent(rows)
     }
 
     try {

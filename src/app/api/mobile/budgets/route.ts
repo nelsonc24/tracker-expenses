@@ -3,6 +3,7 @@ import { auth } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { budgets, transactions } from '@/db/schema'
 import { eq, and, gte, lte, inArray, sql } from 'drizzle-orm'
+import { countedInTotals } from '@/lib/transfers/exclude'
 import { startOfMonth, endOfMonth } from 'date-fns'
 
 // GET /api/mobile/budgets
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest) {
         const spentConditions = [
           eq(transactions.userId, userId),
           eq(transactions.type, 'debit'),
-          sql`${transactions.isTransfer} IS NOT TRUE`,
+          countedInTotals(),
           gte(transactions.transactionDate, periodStart),
           lte(transactions.transactionDate, periodEnd),
         ]

@@ -17,6 +17,7 @@ import {
 import { db } from '@/db'
 import { goals, categories as categoriesTable, transactions as transactionsTable } from '@/db/schema'
 import { eq, and, desc, sql, count, gte, lte } from 'drizzle-orm'
+import { countedInTotals } from '@/lib/transfers/exclude'
 import { subDays, subMonths, startOfMonth, endOfMonth, startOfYear, format } from 'date-fns'
 
 export const maxDuration = 60
@@ -535,7 +536,7 @@ Format guidelines:
               and(
                 eq(transactionsTable.userId, userId),
                 eq(transactionsTable.type, 'debit'),
-                eq(transactionsTable.isTransfer, false),
+                countedInTotals(),
                 gte(transactionsTable.transactionDate, startDate),
                 lte(transactionsTable.transactionDate, endDate),
               )

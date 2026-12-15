@@ -4,6 +4,7 @@ import { db } from '@/db'
 import { transactions, activities, transactionActivities, activityBudgets } from '@/db/schema'
 import { and, eq, sql, gte, lte } from 'drizzle-orm'
 import { z } from 'zod'
+import { countedInTotals } from '@/lib/transfers/exclude'
 
 const analyticsParamsSchema = z.object({
   dateFrom: z.string().optional(),
@@ -88,7 +89,8 @@ export async function GET(request: NextRequest) {
         eq(transactionActivities.transactionId, transactions.id),
         eq(transactions.userId, userId),
         gte(transactions.transactionDate, dateFrom),
-        lte(transactions.transactionDate, dateTo)
+        lte(transactions.transactionDate, dateTo),
+        countedInTotals()
       ))
       .where(eq(activities.userId, userId))
       .groupBy(activities.id, activities.name, activities.description)
@@ -112,7 +114,8 @@ export async function GET(request: NextRequest) {
         eq(transactionActivities.transactionId, transactions.id),
         eq(transactions.userId, userId),
         gte(transactions.transactionDate, dateFrom),
-        lte(transactions.transactionDate, dateTo)
+        lte(transactions.transactionDate, dateTo),
+        countedInTotals()
       ))
       .where(eq(activities.userId, userId))
       .groupBy(
@@ -152,7 +155,8 @@ export async function GET(request: NextRequest) {
         eq(transactionActivities.transactionId, transactions.id),
         eq(transactions.userId, userId),
         gte(transactions.transactionDate, dateFrom),
-        lte(transactions.transactionDate, dateTo)
+        lte(transactions.transactionDate, dateTo),
+        countedInTotals()
       ))
       .where(
         and(

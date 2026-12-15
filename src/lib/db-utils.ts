@@ -3,6 +3,8 @@ import { db } from '@/db'
 import { users, accounts, categories, transactions, budgets, budgetPeriods, recurringTransactions } from '@/db/schema'
 import { eq, and, desc, asc, count, sum, gte, lte, like, or, sql, inArray } from 'drizzle-orm'
 import { firstUncountedInstant } from '@/lib/account-balance'
+import { countedInTotals } from '@/lib/transfers/exclude'
+import { budgetSpent } from '@/lib/transfers/counted'
 
 // Type helpers for better TypeScript support
 type SelectUser = typeof users.$inferSelect
@@ -667,7 +669,7 @@ export async function getTransactionSummary(
         totalExpenses: sum(transactions.amount),
       })
       .from(transactions)
-      .where(and(...conditions, lte(transactions.amount, '0'), eq(transactions.isTransfer, false)))
+      .where(and(...conditions, lte(transactions.amount, '0'), countedInTotals()))
 
     // Get income total separately - exclude transfers to avoid double counting
     const incomeResult = await db
@@ -675,7 +677,7 @@ export async function getTransactionSummary(
         totalIncome: sum(transactions.amount),
       })
       .from(transactions)
-      .where(and(...conditions, gte(transactions.amount, '0'), eq(transactions.isTransfer, false)))
+      .where(and(...conditions, gte(transactions.amount, '0'), countedInTotals()))
 
     return {
       totalTransactions: Number(summaryResult?.[0]?.totalTransactions || 0),
@@ -709,7 +711,7 @@ export async function getCategorySpending(
   try {
     const conditions = [
       eq(transactions.userId, userId),
-      eq(transactions.isTransfer, false), // Exclude transfers from category spending
+      countedInTotals(), // Exclude transfers and cancelled rows from category spending
       eq(transactions.type, 'debit') // Only include expenses (debits), not income (credits)
     ]
     
@@ -1038,14 +1040,13 @@ export async function calculateBudgetSpending(
           eq(transactions.userId, budget[0].userId),
           sql`${transactions.categoryId} = ANY(${categoryIds})`,
           gte(transactions.transactionDate, startDate),
-          lte(transactions.transactionDate, endDate)
+          lte(transactions.transactionDate, endDate),
+          countedInTotals()
         )
       )
     
-    return txns.reduce((sum, t) => {
-      const amount = typeof t.amount === 'string' ? parseFloat(t.amount) : t.amount
-      return sum + Math.abs(amount)
-    }, 0)
+    // Refunds in the budget's categories lower the spending; they never add to it.
+    return budgetSpent(txns)
   } catch (error) {
     console.error('Error calculating budget spending:', error)
     return 0

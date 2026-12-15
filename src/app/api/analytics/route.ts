@@ -3,6 +3,7 @@ import { currentUser } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { transactions, categories } from '@/db/schema'
 import { eq, sql, and, gte, desc, lt } from 'drizzle-orm'
+import { countedInTotals } from '@/lib/transfers/exclude'
 
 export async function GET(request: NextRequest) {
   try {
@@ -52,7 +53,8 @@ export async function GET(request: NextRequest) {
       .where(
         and(
           eq(transactions.userId, user.id),
-          gte(transactions.transactionDate, startDate)
+          gte(transactions.transactionDate, startDate),
+          countedInTotals()
         )
       )
       .groupBy(sql`to_char(${transactions.transactionDate}, 'YYYY-MM')`)
@@ -72,7 +74,8 @@ export async function GET(request: NextRequest) {
       .where(
         and(
           eq(transactions.userId, user.id),
-          gte(transactions.transactionDate, startDate)
+          gte(transactions.transactionDate, startDate),
+          countedInTotals()
           // Removed the filter for expenses only to include both income and expenses
         )
       )
@@ -93,7 +96,8 @@ export async function GET(request: NextRequest) {
         and(
           eq(transactions.userId, user.id),
           gte(transactions.transactionDate, startDate),
-          lt(transactions.amount, '0') // Only expenses
+          lt(transactions.amount, '0'), // Only expenses
+          countedInTotals()
         )
       )
       .groupBy(transactions.description)
@@ -113,7 +117,8 @@ export async function GET(request: NextRequest) {
       .where(
         and(
           eq(transactions.userId, user.id),
-          gte(transactions.transactionDate, fourWeeksAgo)
+          gte(transactions.transactionDate, fourWeeksAgo),
+          countedInTotals()
         )
       )
       .groupBy(sql`extract(week from ${transactions.transactionDate})`)
@@ -130,7 +135,8 @@ export async function GET(request: NextRequest) {
       .where(
         and(
           eq(transactions.userId, user.id),
-          gte(transactions.transactionDate, startDate)
+          gte(transactions.transactionDate, startDate),
+          countedInTotals()
         )
       )
 

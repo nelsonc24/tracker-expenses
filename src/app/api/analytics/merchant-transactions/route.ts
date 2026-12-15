@@ -3,6 +3,7 @@ import { currentUser } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { transactions, categories } from '@/db/schema'
 import { eq, and, gte, desc, lt } from 'drizzle-orm'
+import { countedInTotals } from '@/lib/transfers/exclude'
 
 export async function GET(request: NextRequest) {
   try {
@@ -53,7 +54,8 @@ export async function GET(request: NextRequest) {
           eq(transactions.userId, user.id),
           eq(transactions.description, merchant),
           gte(transactions.transactionDate, startDate),
-          lt(transactions.amount, '0') // Expenses only — same as analytics route's topMerchants query
+          lt(transactions.amount, '0'), // Expenses only — same as analytics route's topMerchants query
+          countedInTotals()
         )
       )
       .orderBy(desc(transactions.transactionDate))

@@ -62,6 +62,7 @@ export async function GET(request: NextRequest) {
       tags: transaction.tags,
       notes: transaction.notes,
       isTransfer: transaction.isTransfer || false,
+      status: transaction.status,
       transferPairId: transaction.transferPairId || null,
       taxDeductible: transaction.taxDeductible || false,
       taxCategory: transaction.taxCategory || null,

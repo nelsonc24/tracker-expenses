@@ -3,6 +3,8 @@ import { auth } from '@clerk/nextjs/server'
 import { db } from '@/db'
 import { transactions, budgets, recurringTransactions, categories } from '@/db/schema'
 import { eq, and, gte, lte, desc } from 'drizzle-orm'
+import { countedInTotals } from '@/lib/transfers/exclude'
+import { budgetSpent } from '@/lib/transfers/counted'
 
 export async function GET(request: NextRequest) {
   try {
@@ -31,7 +33,8 @@ export async function GET(request: NextRequest) {
       .where(and(
         eq(transactions.userId, userId),
         gte(transactions.transactionDate, startDate),
-        lte(transactions.transactionDate, endDate)
+        lte(transactions.transactionDate, endDate),
+        countedInTotals()
       ))
       .orderBy(desc(transactions.transactionDate))
 
@@ -304,9 +307,8 @@ export async function GET(request: NextRequest) {
         categoryIds.includes(transaction.categoryId || '')
       )
 
-      const monthlySpending = relevantTransactions.reduce((sum, { transaction }) => 
-        sum + Math.abs(parseFloat(transaction.amount)), 0
-      ) / Math.max(monthlyDataArray.length, 1)
+      const monthlySpending = budgetSpent(relevantTransactions.map(({ transaction }) => transaction))
+        / Math.max(monthlyDataArray.length, 1)
 
       const budgetAmount = parseFloat(budget.amount)
       const utilizationRate = (monthlySpending / budgetAmount) * 100
